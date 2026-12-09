@@ -26,6 +26,16 @@ from .surrogate import BOUNDS, INPUTS, OUTPUTS, Surrogate, load  # noqa: F401
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = Path(__file__).resolve().parent / "static"
 app = FastAPI(title="Battery Thread")
+
+
+@app.middleware("http")
+async def no_cache(request, call_next):
+    # A local learning tool: always serve the latest pages and data, never a stale browser copy.
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.mount("/docs-site", StaticFiles(directory=ROOT / "docs"), name="docs")
 
@@ -175,7 +185,9 @@ def stations():
     for st, g in c.groupby("weld_station"):
         g = g.iloc[::2]  # every other cell is plenty for a chart
         series[st] = dict(seq=g.seq.tolist(), ewma=g.dcir_ewma.round(4).tolist(), resid=g.cal_resid_dcir_mohm.round(4).tolist(), fail=(g.eol_result == "FAIL_DCIR").tolist())
-    return dict(series=series, limit=cal.get("dcir_ewma_limit_mohm"), alarms=cal.get("dcir_alarms", {}), golden_cells=cal.get("golden_window_cells"), n=len(c))
+    fails = c[c.eol_result == "FAIL_DCIR"]
+    first_fail = int(fails.seq.min()) if len(fails) else None
+    return dict(series=series, limit=cal.get("dcir_ewma_limit_mohm"), alarms=cal.get("dcir_alarms", {}), golden_cells=cal.get("golden_window_cells"), first_dcir_fail_seq=first_fail, n=len(c))
 
 
 # ---- graph --------------------------------------------------------------------------------------

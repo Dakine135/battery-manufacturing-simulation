@@ -88,7 +88,7 @@ footer{color:var(--mute);font-size:14px}
 </header>
 
 <nav class="nav" aria-label="Sections"><div class="scroll">
-  <a href="#picture">The picture</a><a href="#process">Process chain</a><a href="#psp">Process → structure → performance</a><a href="#data">Data shapes</a><a href="#graph">Digital thread</a><a href="#physics">Physics model</a><a href="#surrogate">Surrogate &amp; calibration</a><a href="#honesty">Real vs. faked</a><a href="#questions">Expert questions</a><a href="#glossary">Glossary</a><a href="#status">Build status</a>
+  <a href="#picture">The picture</a><a href="#process">Process chain</a><a href="#psp">Process → structure → performance</a><a href="#data">Data shapes</a><a href="#graph">Digital thread</a><a href="#physics">Physics model</a><a href="#surrogate">Surrogate &amp; calibration</a><a href="#results">Results</a><a href="#honesty">Real vs. faked</a><a href="#questions">Expert questions</a><a href="#glossary">Glossary</a><a href="#status">Build status</a>
 </div></nav>
 
 <main>
@@ -101,30 +101,30 @@ footer{color:var(--mute);font-size:14px}
             <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
             <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--bad)"/></marker>
           </defs>
-          <text x="20" y="26" font-size="14" font-weight="600">1 · Coated roll R-003, seen from above (colour = coating thickness)</text>
+          <text x="20" y="26" font-size="14" font-weight="600">1 · Anode roll A-003, seen from above (colour = coating weight)</text>
           <g id="heat" transform="translate(20,40)"></g>
           <rect x="20" y="40" width="560" height="240" fill="none" stroke="currentColor" stroke-opacity=".5"/>
-          <text x="20" y="300" font-size="12" fill="var(--mute)">← web direction, meters 0 … 600 (machine direction) →</text>
+          <text x="20" y="300" font-size="12" fill="var(--mute)">← web direction, meters 0 … 200 (machine direction) →</text>
           <text x="590" y="58" font-size="12" fill="var(--mute)">lane A</text>
           <text x="590" y="118" font-size="12" fill="var(--mute)">lane B</text>
           <text x="590" y="178" font-size="12" fill="var(--mute)">lane C</text>
           <text x="590" y="238" font-size="12" fill="var(--mute)">lane D</text>
-          <text x="590" y="274" font-size="12" font-weight="600" fill="var(--bad)">heavy edge</text>
-          <rect x="398" y="40" width="30" height="240" fill="none" stroke="var(--cu)" stroke-width="2"/>
-          <text x="384" y="334" font-size="12" fill="var(--cu)">coating-weight excursion</text>
-          <line x1="413" y1="322" x2="413" y2="284" stroke="var(--cu)" stroke-width="1.5" marker-end="url(#ah)"/>
+          <text x="590" y="274" font-size="12" font-weight="600" fill="var(--bad)">heavy edge (drive side)</text>
+          <rect x="350" y="40" width="28" height="240" fill="none" stroke="var(--cu)" stroke-width="2"/>
+          <text x="300" y="334" font-size="12" fill="var(--cu)">coating-weight dip (light)</text>
+          <line x1="364" y1="322" x2="364" y2="284" stroke="var(--cu)" stroke-width="1.5" marker-end="url(#ah)"/>
 
-          <text x="700" y="26" font-size="14" font-weight="600">2 · Cells, each cut from one spot</text>
+          <text x="700" y="26" font-size="14" font-weight="600">2 · Cells, each wound from one 1.58 m strip</text>
           <g id="cells" transform="translate(700,40)"></g>
 
           <text x="1080" y="284" font-size="14" font-weight="600" text-anchor="end">3 · End-of-line test</text>
-          <text x="1080" y="304" font-size="13" fill="var(--mute)" text-anchor="end">capacity · DC resistance · peak temp at 3C</text>
-          <path class="trace" d="M800 262 C 780 350, 620 350, 540 288" fill="none" stroke="var(--bad)" stroke-width="2.5" marker-end="url(#ahr)"/>
-          <text x="1080" y="344" font-size="13" font-weight="600" fill="var(--bad)" text-anchor="end">graph query: failed cell → sheet → roll position</text>
+          <text x="1080" y="304" font-size="13" fill="var(--mute)" text-anchor="end">capacity · DC resistance · fast-charge check</text>
+          <path class="trace" d="M943 262 C 900 360, 500 360, 380 288" fill="none" stroke="var(--bad)" stroke-width="2.5" marker-end="url(#ahr)"/>
+          <text x="1080" y="344" font-size="13" font-weight="600" fill="var(--bad)" text-anchor="end">graph query: failed cell → strip → roll position</text>
         </svg>
       </div>
-      <figcaption>The core story of the simulation. Slot-die coaters tend to lay down slightly more material at the web edges, and a short coating-weight excursion happens mid-roll. Cells made from those spots are thicker, so they show higher resistance and run hotter at fast charge. A second, independent fault (a drifting tab-weld station) is hidden in the data for the calibration step to find.</figcaption>
-      <div class="legend"><span><span class="sw" style="background:linear-gradient(90deg,#2b4c7e,#8fb1d9,#f0d9b5,#c8102e)"></span>thinner → nominal → thicker</span><span><span class="sw" style="background:var(--bad)"></span>failed resistance test</span><span><span class="sw" style="background:var(--sl)"></span>passed</span><span>Illustration only: real numbers replace it once the simulation runs.</span></div>
+      <figcaption>The core story of the simulation. Slot-die coaters tend to lay down slightly more material at the web edges, and a fixed-gap calender squeezes those heavy edges denser. Cells wound from the edge lane get a denser anode, which the physics model says is prone to lithium plating at fast charge. A short coating-weight dip mid-roll makes cells with too little anode, which fail on capacity. A third, independent fault (a drifting tab-weld station) is hidden in the data for the calibration step to find.</figcaption>
+      <div class="legend"><span><span class="sw" style="background:linear-gradient(90deg,#2b4c7e,#8fb1d9,#f0d9b5,#c8102e)"></span>thinner → nominal → thicker</span><span><span class="sw" style="background:var(--bad)"></span>failed capacity test</span><span><span class="sw" style="background:var(--warn)"></span>plating risk (model only)</span><span><span class="sw" style="background:var(--sl)"></span>passed</span><span>Illustration. The Factory page in the playground shows the real simulated rolls.</span></div>
     </figure>
   </div>
 </section>
@@ -154,11 +154,11 @@ footer{color:var(--mute);font-size:14px}
         <h3>Why the shape changes matter</h3>
         <p><strong>Mixing</strong> is a batch: one slurry batch ID, a recipe, viscosity and solids measurements.</p>
         <p><strong>Coating, drying and calendering</strong> are continuous. Sensors record against <em>time</em>, but quality is about <em>position on the web</em>. Every reading has to be re-indexed to <code>(roll_id, meter_x, cross_y)</code> using encoder marks, allowing for web stretch and speed changes.</p>
-        <p><strong>Slitting</strong> splits one wide roll into several narrow lanes. <strong>Notching</strong> cuts lanes into discrete sheets. <strong>Stacking or winding</strong> merges dozens of anode and cathode sheets into one cell, which gets a serial number for the rest of its life.</p>
+        <p><strong>Slitting</strong> splits one wide roll into several narrow lanes. For a cylindrical cell like the 21700 modelled here, each lane is then <strong>cut into strips</strong> (1.58 m long, 65 mm tall) and <strong>wound</strong> with a cathode strip and separator into a jellyroll. That cell gets a serial number for the rest of its life. Pouch and prismatic cells instead <em>notch</em> the lane into dozens of sheets and stack them.</p>
       </div>
       <div>
         <h3>What that means for data</h3>
-        <p>Before notching, a defect is a <em>region</em> (meters 410 to 440, right edge). After notching, it is a <em>set of cells</em>. Linking the two needs a record of where each sheet was cut from. Without it, a failed cell can only be traced to "roll R-003", which can mean scrapping thousands of good cells.</p>
+        <p>Before cutting, a defect is a <em>region</em> (meters 118 to 127, all lanes; or lane 8, the whole roll). After winding, it is a <em>set of cells</em>. Linking the two needs a record of where each strip was cut from. Without it, a failed cell can only be traced to "roll A-003", which can mean scrapping hundreds of good cells.</p>
         <p>This is the same idea as tracing a serial-numbered appliance back to the part lot and the line photo from when it was built. The difference is that the "part" here started as a stretch of a continuous web.</p>
       </div>
     </div>
@@ -188,10 +188,10 @@ footer{color:var(--mute);font-size:14px}
                 <text x="24" y="68">coating gap</text><text x="24" y="88">line speed</text><text x="24" y="108">calender pressure</text><text x="24" y="128">slurry solids</text>
                 <rect x="200" y="20" width="160" height="120" rx="8" fill="var(--bg)" stroke="var(--cu)" stroke-width="2"/>
                 <text x="214" y="44" font-weight="600">Structure (S)</text>
-                <text x="214" y="68">thickness</text><text x="214" y="88">mass loading</text><text x="214" y="108">porosity ε</text><text x="214" y="128">N/P ratio</text>
+                <text x="214" y="68">thickness</text><text x="214" y="88">mass loading</text><text x="214" y="108">porosity ε</text><text x="214" y="128">thickness</text>
                 <rect x="390" y="20" width="160" height="120" rx="8" fill="var(--bg)" stroke="currentColor" stroke-opacity=".5"/>
                 <text x="404" y="44" font-weight="600">Performance (P)</text>
-                <text x="404" y="68">capacity</text><text x="404" y="88">DC resistance</text><text x="404" y="108">peak temperature</text><text x="404" y="128">plating margin</text>
+                <text x="404" y="68">capacity</text><text x="404" y="88">DC resistance</text><text x="404" y="108">peak temperature</text><text x="404" y="128">anode potential</text>
                 <line x1="170" y1="80" x2="198" y2="80" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)"/>
                 <line x1="360" y1="80" x2="388" y2="80" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)"/>
                 <text x="10" y="180" font-weight="600">In this simulation</text>
@@ -204,8 +204,10 @@ footer{color:var(--mute);font-size:14px}
           </div>
           <figcaption>Decomposing the chain lets each link be checked on its own, and makes it obvious where a measurement would pin a model down.</figcaption>
         </figure>
-        <h3>Why the heavy edge matters physically</h3>
-        <p>The roll in this simulation is the <strong>cathode</strong>. A heavy cathode edge holds more lithium than the anode facing it was sized for. That lowers the N/P ratio (anode-to-cathode capacity), and during fast charge it pushes the anode surface toward the potential where lithium metal plates out instead of entering the graphite. It also makes the coating thicker, which raises resistance and heat at 3C. One cause shows up as three symptoms.</p>
+        <h3>Why the varied electrode is the anode</h3>
+        <p>In the published cell this model uses, the <strong>anode</strong> sets usable capacity, and the anode is where lithium plating happens. A first version varied the cathode; capacity barely moved, which is itself a lesson in electrode balancing. So the simulated roll is the anode, and its two defects show up two different ways:</p>
+        <p><strong>Light patch (coating dip):</strong> less graphite means less room for lithium, so capacity drops about 5 % per 5 % of loading. The end-of-line test catches it.</p>
+        <p><strong>Heavy, over-compressed edge:</strong> the calender gap is fixed, so extra material comes out denser (porosity about 0.23 instead of 0.25). Lower porosity slows ion transport through the anode, so during fast charge the anode surface next to the separator drops further toward 0 V vs. lithium, where plating starts. No production test measures this; only the physics model can flag it.</p>
       </div>
     </div>
   </div>
@@ -218,7 +220,7 @@ footer{color:var(--mute);font-size:14px}
     <div class="scroll"><table class="stack">
       <thead><tr><th>Data</th><th>Shape</th><th>Keyed by</th><th>Stored in</th><th>Real-world source</th></tr></thead>
       <tbody>
-        <tr><td>Coating thickness map</td><td>Dense 2D grid, continuous</td><td>roll_id, meter_x, cross_y</td><td>Parquet (pointed to from the graph)</td><td>Inline terahertz or beta-gauge scanner on the coater</td></tr>
+        <tr><td>Coating thickness map</td><td>Dense 2D grid, continuous</td><td>roll_id, x_m, y_mm</td><td>Parquet (pointed to from the graph)</td><td>Inline terahertz or beta-gauge scanner on the coater</td></tr>
         <tr><td>Process settings &amp; lots</td><td>Small records per batch or roll</td><td>batch_id, roll_id</td><td>Graph node properties</td><td>MES, recipe system</td></tr>
         <tr><td>CT inspection</td><td>A few numbers per cell</td><td>cell serial</td><td>Graph node (CTInspection)</td><td>Inline X-ray / CT: anode overhang, layer alignment</td></tr>
         <tr><td>End-of-line test</td><td>Summary numbers + a voltage curve</td><td>cell serial</td><td>Graph node + Parquet curve</td><td>Cyclers after formation: capacity, DC resistance pulse</td></tr>
@@ -234,32 +236,32 @@ footer{color:var(--mute);font-size:14px}
     <h2>The digital thread is a graph, because the questions are multi-hop</h2>
     <div class="two">
       <div>
-        <p>"Which slurry batch fed the cells that failed?" is four hops: test → cell → sheet → roll → batch. In a relational database that is four joins. In a document store it is either denormalized copies or application-side lookups. In a graph it is one pattern match, and adding a fifth hop (raw powder lot) changes one line.</p>
-        <p><strong>Neo4j</strong> stores nodes and relationships, and both can carry properties. The cut position lives <em>on the relationship</em> between roll and sheet: it describes how they are connected, not either one alone.</p>
+        <p>"Which slurry batch fed the cells that failed?" is four hops: test → cell → strip → roll → batch. In a relational database that is four joins. In a document store it is either denormalized copies or application-side lookups. In a graph it is one pattern match, and adding a fifth hop (raw powder lot) changes one line.</p>
+        <p><strong>Neo4j</strong> stores nodes and relationships, and both can carry properties. The cut position (lane, meters) and the strip's measured structure live <em>on the relationship</em> between roll and strip: they describe how the two are connected, not either one alone.</p>
         <h3>Where the ontology comes in</h3>
-        <p>A schema says what fields exist. An <strong>ontology</strong> says what things <em>are</em> and how they relate, in a vocabulary shared across organizations. <strong>BattINFO</strong> is the battery-domain ontology built on EMMO (a European materials ontology). This simulation borrows BattINFO's names for its labels, so a "CoatedElectrode" here means what it means to another lab. It does not run an OWL reasoner; that would be the next step.</p>
+        <p>A schema says what fields exist. An <strong>ontology</strong> says what things <em>are</em> and how they relate, in a vocabulary shared across organizations. <strong>BattINFO</strong> is the battery-domain ontology built on EMMO (a European materials ontology). This simulation borrows BattINFO's names for its labels, so an electrode, a coating or a cell here means what it means to another lab. The labels are not mapped to the ontology's formal identifiers (IRIs), and nothing runs a reasoner; that would be the next step.</p>
         <h3>The trace query</h3>
         <button class="copy" type="button" data-copy="q1">Copy</button>
-<pre id="q1"><code>MATCH (b:SlurryBatch)-[:COATED_INTO]-&gt;(r:CoatedRoll)
-      -[cut:CUT_INTO]-&gt;(:ElectrodeSheet)
-      -[:STACKED_INTO]-&gt;(c:Cell)-[:TESTED_BY]-&gt;(t:EOLTest)
-WHERE t.result = 'FAIL_DCIR'
-RETURN b.batch_id, r.roll_id,
-       cut.lane AS lane,
-       min(cut.meter_x) AS from_m, max(cut.meter_x) AS to_m,
+<pre id="q1"><code>MATCH (b:SlurryBatch)-[:COATED_INTO]-&gt;(r:ElectrodeRoll)
+      -[cut:CUT_INTO]-&gt;(:ElectrodeStrip)
+      -[:WOUND_INTO]-&gt;(c:Cell)-[:TESTED_BY]-&gt;(t:EOLTest)
+WHERE t.result = 'FAIL_CAPACITY'
+RETURN b.batch_id, r.roll_id, cut.lane AS lane,
+       min(cut.meter_from) AS from_m,
+       max(cut.meter_to) AS to_m,
        count(c) AS failed_cells
 ORDER BY failed_cells DESC</code></pre>
       </div>
       <div>
         <figure>
           <div class="diagram">
-            <svg viewBox="0 0 560 520" role="img" aria-label="Graph model: raw lot consumed in slurry batch, coated into roll, cut into sheets, stacked into a cell; the cell links to its weld station, CT inspection, end-of-line test and simulation run." style="min-width:460px">
+            <svg viewBox="0 0 560 520" role="img" aria-label="Graph model: raw lot consumed in slurry batch, coated into roll, cut into strips, wound into a cell; the cell links to its weld station, CT inspection, end-of-line test and model prediction." style="min-width:460px">
               <g font-size="13">
                 <g id="gnodes"></g>
               </g>
             </svg>
           </div>
-          <figcaption>Material flows down the left column. Everything known about a cell hangs off it on the right. Thick lines mark relationships that carry their own properties: the cut position, and the model version that made a prediction.</figcaption>
+          <figcaption>Material flows down the left column (each cell also has a cathode strip, omitted here). Everything known about a cell hangs off it on the right. Thick lines mark relationships that carry their own data: the cut position and structure, and the link to the model that made a prediction.</figcaption>
         </figure>
       </div>
     </div>
@@ -281,18 +283,20 @@ ORDER BY failed_cells DESC</code></pre>
             <tr><td>3D microstructure</td><td>Actual pore geometry (other tools)</td><td class="n">hours</td></tr>
           </tbody>
         </table></div>
-        <p style="margin-top:14px">This simulation uses <strong>DFN</strong> (Doyle–Fuller–Newman). Thickness effects only show up when the model resolves position <em>through</em> the electrode, and the plating check needs the anode potential right next to the separator. Parameters come from <strong>Chen2020</strong>, a published, measured parameter set for a commercial LG M50 21700 cell (NMC811 cathode, graphite-silicon anode). Defaults would be made-up numbers.</p>
+        <p style="margin-top:14px">This simulation uses <strong>DFN</strong> (Doyle–Fuller–Newman). Porosity and thickness effects only show up when the model resolves position <em>through</em> the electrode, and the plating check needs the anode potential right next to the separator. At about 1.3 s per cell (three short experiments), 3,000 cells take a few minutes on a laptop CPU. Parameters come from <strong>Chen2020</strong>, a published, measured parameter set for a commercial LG M50 21700 cell (NMC811 cathode, graphite-silicon anode). Defaults would be made-up numbers.</p>
       </div>
       <div>
         <h3>What each simulated cell goes through</h3>
         <ol>
-          <li><strong>Discharge capacity at C/5:</strong> slow, so it measures how much lithium the electrodes hold.</li>
-          <li><strong>DC resistance pulse:</strong> at 50% charge, a 10-second current step. Resistance = voltage drop ÷ current step.</li>
-          <li><strong>3C fast charge:</strong> with the lumped thermal model on, recording peak temperature and the minimum anode potential next to the separator.</li>
+          <li><strong>Capacity at C/5:</strong> a slow discharge from full to 2.5 V, so it measures how much lithium the electrodes can hold.</li>
+          <li><strong>DC resistance pulse:</strong> at 50 % charge, a 10-second 1C discharge step. Resistance = voltage drop ÷ current.</li>
+          <li><strong>Fast-charge check:</strong> 1C from 10 % to 80 %, with the lumped thermal model on, recording the temperature rise and the lowest anode potential next to the separator.</li>
         </ol>
         <h3>Plating margin, explained</h3>
-        <p>Lithium plates onto graphite when the anode's local potential, measured against lithium metal, drops below 0 V. The model reports the lowest value reached during charge. A margin near or below zero flags plating risk. It is a widely used proxy, not a plating model.</p>
+        <p>Lithium plates onto graphite when the anode's local potential, measured against lithium metal, drops below 0 V. The model reports the lowest value reached during charge. It is a widely used proxy, not a plating model. In this model even a nominal cell dips to about −6 mV at the very end of a 1C charge to 80 %, so the simulation uses a <strong>guard band of −10 mV</strong>: cells predicted below it are flagged. Where to put that line is a design decision, and a good question for a cell engineer.</p>
         <p>This fixes two flaws in the original guide's starter script. It never applied the C-rate (every run used the default current), and its "stress index" was an invented formula.</p>
+        <h3>From physics to "measured"</h3>
+        <p>The simulated factory runs the same physics per cell, then adds what a real line adds: each weld's contact resistance, lithium lost in formation (about 6.5 %), and test-equipment noise. Specs: capacity ≥ 4.65 Ah, DC resistance ≤ 32 mΩ, CT anode overhang ≥ 0.25 mm.</p>
       </div>
     </div>
   </div>
@@ -306,7 +310,7 @@ ORDER BY failed_cells DESC</code></pre>
         <svg viewBox="0 0 1100 300" role="img" aria-label="Pipeline: PyBaMM runs train a Gaussian process surrogate with uncertainty. Measured factory results minus surrogate predictions give residuals. A residual model learns them, and grouping residuals by weld station flags the drifting station.">
           <g font-size="13">
             <rect x="10" y="40" width="190" height="90" rx="8" fill="var(--bg)" stroke="currentColor" stroke-opacity=".5"/>
-            <text x="24" y="66" font-weight="600">PyBaMM DFN</text><text x="24" y="88">~1 s per cell</text><text x="24" y="108">a few hundred runs</text>
+            <text x="24" y="66" font-weight="600">PyBaMM DFN</text><text x="24" y="88">~1.3 s per cell</text><text x="24" y="108">421 training runs</text>
             <rect x="250" y="40" width="210" height="90" rx="8" fill="var(--bg)" stroke="var(--cu)" stroke-width="2"/>
             <text x="264" y="66" font-weight="600">Gaussian process</text><text x="264" y="88">~1 ms per prediction</text><text x="264" y="108">mean ± uncertainty</text>
             <rect x="250" y="190" width="210" height="90" rx="8" fill="var(--bg)" stroke="currentColor" stroke-opacity=".5"/>
@@ -316,7 +320,7 @@ ORDER BY failed_cells DESC</code></pre>
             <rect x="800" y="40" width="280" height="90" rx="8" fill="var(--bg)" stroke="currentColor" stroke-opacity=".5"/>
             <text x="814" y="66" font-weight="600">Calibrated prediction</text><text x="814" y="88">surrogate + learned residual</text><text x="814" y="108">closer to the real line</text>
             <rect x="800" y="190" width="280" height="90" rx="8" fill="var(--bg)" stroke="var(--bad)" stroke-width="2"/>
-            <text x="814" y="216" font-weight="600" fill="var(--bad)">Anomaly: weld station W-2</text><text x="814" y="238">residuals grouped by station</text><text x="814" y="258">via the graph</text>
+            <text x="814" y="216" font-weight="600" fill="var(--bad)">Anomaly: weld station W-3</text><text x="814" y="238">EWMA control chart on</text><text x="814" y="258">residuals per station</text>
             <line x1="200" y1="85" x2="248" y2="85" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)"/><text x="206" y="76" font-size="12" fill="var(--mute)">trains</text>
             <path d="M460 85 C 490 85, 500 140, 518 145" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)"/>
             <path d="M460 235 C 490 235, 500 175, 518 170" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)"/>
@@ -330,9 +334,30 @@ ORDER BY failed_cells DESC</code></pre>
     <div class="cards">
       <div class="card"><h3>Why a surrogate at all</h3><p>A second per cell is fine for 1,000 cells overnight. It is too slow for sliders, optimization ("what calender pressure keeps resistance in spec?") or checking every cell on a live line. The surrogate answers in about a millisecond.</p></div>
       <div class="card"><h3>Why a Gaussian process</h3><p>With a handful of inputs and a few hundred runs, a GP fits well and reports its own <strong>uncertainty</strong>: it knows where it has not seen data. That makes it easy to pick the next physics run where the GP is least sure (active learning).</p></div>
-      <div class="card"><h3>Why calibration</h3><p>Every physics model leaves something out. Here the simulated factory adds a tab-weld contact resistance that drifts on one weld station. The physics cannot know that. The <strong>residual</strong> learns it, and grouping residuals by station through the graph finds the cause.</p></div>
+      <div class="card"><h3>Why calibration</h3><p>Every physics model leaves something out. Here the simulated factory loses lithium in formation and adds tab-weld contact resistance, which drifts on one station. The physics cannot know either. A <strong>discrepancy model</strong>, fitted on the first 30 % of production (the "golden" window), learns the steady offsets. What is left after that is the surprise: tracked per weld station on an EWMA control chart, it flags W-3.</p></div>
       <div class="card"><h3>The name for this</h3><p>Statisticians call the residual term <strong>model discrepancy</strong> (Kennedy and O'Hagan's framework). Engineers call the whole pattern a <strong>grey-box</strong> or <strong>hybrid</strong> model: physics structure, data-driven correction.</p></div>
     </div>
+  </div>
+</section>
+
+<section id="results" class="band">
+  <div class="wrap">
+    <h2>What one run of the simulation found</h2>
+    <p>Three anode rolls, 2,976 cells, every cell solved with PyBaMM in about seven minutes on a laptop. The planted causes and what the pipeline recovered:</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Planted cause</th><th>What shows up</th><th>How it is found</th></tr></thead>
+      <tbody>
+        <tr><td>Coating dip, roll A-003, meters 118–127 (6 % light)</td><td>36 cells fail capacity (below 4.65 Ah)</td><td>Graph query: failed cells → strip → roll lane and meters. All 36 land in that 9-meter band, across every lane.</td></tr>
+        <tr><td>Heavy drive-side edge, densified by the calender (porosity ≈ 0.23)</td><td>No test fails. 365 lane-8 cells flagged by the model's plating check</td><td>Virtual sensor: calibrated surrogate predicts anode potential below −10 mV. Caught all 211 truly at-risk cells; the 154 extra flags sit just inside the line, because the model assumes perfect welds and errs on the safe side.</td></tr>
+        <tr><td>Weld station W-3 drifts from mid-production to +3.5 mΩ</td><td>197 cells fail resistance (above 32 mΩ), all from W-3</td><td>EWMA chart on calibrated residuals alarms at cell #1589. The first resistance failure is cell #2034, about 450 cells later.</td></tr>
+        <tr><td>Formation loss, 6.5 ± 0.4 %</td><td>Every measured capacity is lower than physics says</td><td>Discrepancy model learns a −6.51 % bias in the golden window and removes it.</td></tr>
+        <tr><td>CT overhang distribution, plus 4 planted defects</td><td>52 cells rejected (1.7 %)</td><td>A separate inspection record per cell; unrelated to the electrode.</td></tr>
+      </tbody>
+    </table></div>
+    <h3>A confounder worth noticing</h3>
+    <p>The weld drift happens while roll A-003 is being built, so a roll-level report blames A-003 and its slurry batch SB-02 for 233 failures. Splitting by failure type and weld station separates them: capacity failures follow the roll position, resistance failures follow the station. That is the argument for a graph that keeps both links.</p>
+    <h3>The surrogate</h3>
+    <p>421 physics runs train one Gaussian process per output. On 85 held-out runs: capacity error below 0.0001 Ah, resistance 0.0005 mΩ, anode potential 0.2 mV mean error over a 94 mV range, with 93 to 100 % of true values inside the 95 % band. A prediction takes about half a millisecond; a physics run takes about 1.3 seconds.</p>
   </div>
 </section>
 
@@ -345,12 +370,14 @@ ORDER BY failed_cells DESC</code></pre>
       <tbody>
         <tr><td>Electrochemistry</td><td><span class="tag t-real">Real model</span></td><td>PyBaMM DFN with a published, measured parameter set.</td></tr>
         <tr><td>Thermal behaviour</td><td><span class="tag t-real">Real, simplified</span></td><td>Lumped (one temperature per cell); no hot spots inside the cell.</td></tr>
-        <tr><td>Calender pressure → porosity</td><td><span class="tag t-fake">Toy formula</span></td><td>A readable straight-line fit over a typical range. Real lines use measured compaction curves.</td></tr>
-        <tr><td>Roll thickness map</td><td><span class="tag t-fake">Synthetic</span></td><td>Heavy edges, slow drift and one excursion, sized to a few percent like real coating variation.</td></tr>
+        <tr><td>Calender pressure → porosity</td><td><span class="tag t-fake">Toy formula</span></td><td>A readable straight-line fit, plus a fixed-gap rule: half of any extra loading becomes extra thickness, half becomes extra density. Real lines use measured compaction curves.</td></tr>
+        <tr><td>One structure per cell</td><td><span class="tag t-fake">Simplified</span></td><td>Each cell is simulated with its strip's <em>average</em> loading and porosity. Real edge effects are local: a heavy band along one edge of the strip is worse than its average suggests.</td></tr>
+        <tr><td>Roll coating map</td><td><span class="tag t-fake">Synthetic</span></td><td>Heavy edges (stronger on the drive side), slow drift and one 6 % dip, sized to a few percent like real coating variation.</td></tr>
         <tr><td>CT inspection values</td><td><span class="tag t-fake">Sampled</span></td><td>Drawn from published 18650 CT distributions; not linked to physics.</td></tr>
-        <tr><td>Weld-station drift</td><td><span class="tag t-fake">Planted</span></td><td>An extra contact resistance on one station, the effect the physics model cannot see.</td></tr>
-        <tr><td>Formation, aging, degradation</td><td><span class="tag t-plan">Not modelled</span></td><td>Cells are tested as if formation were perfect. SEI growth models exist in PyBaMM but are slow and need tuning.</td></tr>
-        <tr><td>Anode roll variation</td><td><span class="tag t-plan">Not modelled</span></td><td>Only the cathode roll varies; the anode is nominal.</td></tr>
+        <tr><td>Weld-station drift</td><td><span class="tag t-fake">Planted</span></td><td>All welds add about 0.4 mΩ; station W-3 drifts up to +3.5 mΩ over the second half of production (think electrode-tip wear).</td></tr>
+        <tr><td>Formation</td><td><span class="tag t-fake">Simplified</span></td><td>A random 6.5 ± 0.4 % capacity loss per cell, not SEI physics.</td></tr>
+        <tr><td>Aging, degradation, self-discharge</td><td><span class="tag t-plan">Not modelled</span></td><td>No cycle-life or self-discharge (OCV aging) test. SEI growth models exist in PyBaMM but are slow and need tuning.</td></tr>
+        <tr><td>Cathode roll variation</td><td><span class="tag t-plan">Not modelled</span></td><td>Only the anode roll varies. Cathode rolls exist in the graph for genealogy but are nominal.</td></tr>
       </tbody>
     </table></div>
   </div>
@@ -360,7 +387,8 @@ ORDER BY failed_cells DESC</code></pre>
   <div class="wrap">
     <h2>Questions a battery engineer would ask about this</h2>
     <p>Open each to see a short answer frame. Answers are filled in with real numbers once the simulation runs.</p>
-    <details><summary>Why model the cathode edge and not the anode?</summary><p>A heavy cathode edge is the case that lowers N/P ratio and raises plating risk, so one defect shows three symptoms: resistance, heat and plating margin. A heavy anode edge mostly wastes capacity. Modelling both rolls is a natural extension.</p></details>
+    <details><summary>Why vary the anode and not the cathode?</summary><p>In the Chen2020 cell the anode limits usable capacity, so cathode variation barely shows up. The anode is also where plating happens. A real line would watch both; the cathode is the obvious next extension.</p></details>
+    <details><summary>Why is a plating flag only a model output?</summary><p>You cannot measure the anode's potential inside a sealed production cell. Plating shows up later as capacity fade, or in a teardown. A physics model fed with each cell's own structure is a "virtual sensor": it flags cells worth a closer look before anything is visible.</p></details>
     <details><summary>Is edge-to-edge coating variation really where cell-to-cell spread comes from?</summary><p>It is one source. Others are formation, electrolyte fill volume, moisture, and assembly alignment. The honest answer is that this is a question to ask someone who has run a line, which is part of why the simulation exists.</p></details>
     <details><summary>Why a graph database instead of relational or MongoDB?</summary><p>The questions are many hops and the hops change. A graph keeps each hop a relationship, so adding "raw powder lot" or "weld station" is a new edge type, not a schema migration. Bulky time series do not belong in the graph; they stay in Parquet and the graph points to them.</p></details>
     <details><summary>How do you trust a surrogate?</summary><p>Hold out physics runs it never saw and report the error. Use a model that reports its own uncertainty, and do not trust it outside the range it was trained on. Always keep the physics model available to spot-check.</p></details>
@@ -381,11 +409,11 @@ ORDER BY failed_cells DESC</code></pre>
     <h2>Build status</h2>
     <ul class="status">
       <li><span class="tag t-real">Done</span> Overview (this page)</li>
-      <li><span class="tag t-plan">Next</span> PyBaMM runner: capacity, resistance pulse, 3C charge with thermal and plating margin</li>
-      <li><span class="tag t-plan">Next</span> Synthetic factory: roll map, cut map, cells, CT records, weld stations</li>
-      <li><span class="tag t-plan">Next</span> Neo4j graph and trace queries</li>
-      <li><span class="tag t-plan">Next</span> Gaussian process surrogate and calibration</li>
-      <li><span class="tag t-plan">Next</span> Local playground: Cell Designer, Factory and Trace pages</li>
+      <li><span class="tag t-real">Done</span> PyBaMM runner: capacity, resistance pulse, 1C fast-charge check with thermal model and anode potential</li>
+      <li><span class="tag t-real">Done</span> Synthetic factory: anode roll maps, cut map, about 3,000 cells, CT records, weld stations, formation</li>
+      <li><span class="tag t-real">Done</span> Gaussian-process surrogate, discrepancy calibration, EWMA weld-station monitoring</li>
+      <li><span class="tag t-real">Done</span> Neo4j graph and trace queries</li>
+      <li><span class="tag t-real">Done</span> Local playground: Cell Designer, Factory and Trace pages (run locally, see the README)</li>
       <li><span class="tag t-plan">Stretch</span> 3D exploded cell view</li>
     </ul>
   </div>
@@ -398,7 +426,7 @@ ORDER BY failed_cells DESC</code></pre>
 {
 const NS='http://www.w3.org/2000/svg';
 let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
-const thick=(x,y)=>{const edge=Math.exp(-(((1-y)/0.06)**2))*0.07+Math.exp(-((y/0.06)**2))*0.035;const drift=0.012*Math.sin(x*3.1);const exc=(x>0.68&&x<0.73)?0.05:0;return edge+drift+exc+(rnd()-0.5)*0.012};
+const thick=(x,y)=>{const edge=Math.exp(-(((1-y)/0.06)**2))*0.07+Math.exp(-((y/0.06)**2))*0.035;const drift=0.012*Math.sin(x*3.1);const exc=(x>0.58&&x<0.63)?-0.06:0;return edge+drift+exc+(rnd()-0.5)*0.012};
 const col=v=>{const t=Math.max(0,Math.min(1,(v+0.02)/0.1));const stops=[[43,76,126],[143,177,217],[240,217,181],[200,16,46]];const k=Math.min(2,Math.floor(t*3)),f=t*3-k;const a=stops[k],b=stops[k+1];return `rgb(${a.map((c,i)=>Math.round(c+(b[i]-c)*f)).join(',')})`};
 const heat=document.getElementById('heat');
 const NX=56,NY=24,CW=560/NX,CH=240/NY;let h='';
@@ -406,21 +434,21 @@ for(let i=0;i<NX;i++)for(let j=0;j<NY;j++){h+=`<rect x="${(i*CW).toFixed(1)}" y=
 for(let l=1;l<4;l++)h+=`<line x1="0" x2="560" y1="${l*60}" y2="${l*60}" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 4"/>`;
 heat.innerHTML=h;
 const cells=document.getElementById('cells');let c='';
-for(let r=0;r<6;r++)for(let k=0;k<10;k++){const bad=(r===5&&k>2)||(r===4&&k===6)||(k===8&&r===2);const x=k*38,y=r*38;c+=`<rect x="${x}" y="${y}" width="30" height="30" rx="4" fill="${bad?'var(--bad)':'var(--sl)'}" opacity="${bad?1:.8}"/>`}
+for(let r=0;r<6;r++)for(let k=0;k<10;k++){const bad=k===6,flag=!bad&&r===5&&k%3!==1;const x=k*38,y=r*38;c+=`<rect x="${x}" y="${y}" width="30" height="30" rx="4" fill="${bad?'var(--bad)':flag?'var(--warn)':'var(--sl)'}" opacity="${bad||flag?1:.8}"/>`}
 cells.innerHTML=c;
-const st=[['Mixing',24,'m'],['Coating & drying',24,'y'],['Calendering',24,'y'],['Slitting',180,'y'],['Notching',384,'y'],['Stacking / winding',384,'y'],['Tab welding',384,'y'],['Can / pouch',594,'n'],['Vacuum dry',594,'n'],['Electrolyte fill',594,'n'],['Formation & aging',844,'n'],['End-of-line test',844,'y']];
+const st=[['Mixing',24,'m'],['Coating & drying',24,'y'],['Calendering',24,'y'],['Slitting',180,'y'],['Cut to strips',384,'y'],['Winding',384,'y'],['Tab welding',384,'y'],['Canning',594,'n'],['Vacuum dry',594,'n'],['Electrolyte fill',594,'n'],['Formation & aging',844,'n'],['End-of-line test',844,'y']];
 const rows=[[0,1,2],[3],[4,5,6],[7,8,9],[10,11]];const pos=[];
 pos[0]=[24,70];pos[1]=[24,112];pos[2]=[24,154];pos[3]=[184,112];pos[4]=[384,70];pos[5]=[384,112];pos[6]=[384,154];pos[7]=[594,70];pos[8]=[594,112];pos[9]=[594,154];pos[10]=[844,80];pos[11]=[844,140];
 const W=[{0:140,1:140,2:140,3:140,4:190,5:190,6:190,7:190,8:190,9:190,10:232,11:232}][0];
 document.getElementById('stages').innerHTML=st.map((s,i)=>{const [x,y]=pos[i];const on=s[2]==='y';return `<rect x="${x}" y="${y}" width="${W[i]}" height="32" rx="6" fill="var(--bg)" stroke="${on?'var(--cu)':'currentColor'}" stroke-opacity="${on?1:.35}" stroke-width="${on?2:1}"/><text x="${x+12}" y="${y+21}" ${on?'font-weight="600"':'fill="var(--mute)"'}>${s[0]}</text>`}).join('');
-const N=[['RawMaterialLot',20,20,'lot_id, supplier'],['SlurryBatch',20,110,'batch_id, solids %'],['CoatedRoll',20,200,'roll_id, map → parquet'],['ElectrodeSheet',20,290,'sheet_id'],['Cell',20,410,'serial'],['WeldStation',330,300,'station_id'],['CTInspection',330,370,'overhang, alignment'],['EOLTest',330,440,'capacity, DCIR, T_peak'],['SimulationRun',330,230,'model, version, inputs']];
-const E=[[0,1,'CONSUMED_IN',0],[1,2,'COATED_INTO',0],[2,3,'CUT_INTO {lane, meter_x}',1],[3,4,'STACKED_INTO',0]];
+const N=[['RawMaterialLot',20,20,'lot_id, material'],['SlurryBatch',20,110,'batch_id, solids %'],['ElectrodeRoll',20,200,'roll_id, map → parquet'],['ElectrodeStrip',20,290,'strip_id, electrode'],['Cell',20,410,'serial'],['WeldStation',330,300,'equipment_id'],['CTInspection',330,370,'overhang, alignment'],['EOLTest',330,440,'capacity, DCIR, result'],['Prediction',330,230,'margin, risk, version']];
+const E=[[0,1,'CONSUMED_IN',0],[1,2,'COATED_INTO',0],[2,3,'CUT_INTO {lane, meter, ε}',1],[3,4,'WOUND_INTO',0]];
 let g='';
 N.forEach(([n,x,y,p],i)=>{const cell=n==='Cell';g+=`<rect x="${x}" y="${y}" width="200" height="58" rx="29" fill="var(--bg)" stroke="${cell?'var(--cu)':'currentColor'}" stroke-width="${cell?2.5:1.2}" stroke-opacity="${cell?1:.55}"/><text x="${x+100}" y="${y+25}" text-anchor="middle" font-weight="600">${n}</text><text x="${x+100}" y="${y+44}" text-anchor="middle" font-size="12" fill="var(--mute)">${p}</text>`});
 E.forEach(([a,b,l,prop])=>{const y1=N[a][2]+58,y2=N[b][2];g+=`<line x1="120" y1="${y1}" x2="120" y2="${y2-2}" stroke="currentColor" stroke-width="${prop?4:1.6}" ${prop?'stroke-opacity=".7"':''} marker-end="url(#ah)"/><text x="132" y="${(y1+y2)/2+4}" font-size="12">${l}</text>`});
 [[5,'WELDED_AT',0],[6,'INSPECTED_BY',0],[7,'TESTED_BY',0],[8,'PREDICTED_BY',1]].forEach(([b,l,prop])=>{const y=N[b][2]+29;g+=`<path d="M220 439 C 270 439, 280 ${y}, 328 ${y}" fill="none" stroke="currentColor" stroke-width="${prop?4:1.6}" stroke-opacity=".7" marker-end="url(#ah)"/><text x="322" y="${y-7}" font-size="12" text-anchor="end">${l}</text>`});
 document.getElementById('gnodes').innerHTML=g;
-const G=[['Active material','The part of an electrode that stores lithium: graphite (anode) or a metal oxide such as NMC811 (cathode).'],['Anode overhang','How far the anode extends past the cathode at the edges, typically ~0.5 mm. Too little invites plating at the edge.'],['C-rate','Current relative to capacity. 1C empties the cell in an hour; 3C in 20 minutes.'],['Calendering','Squeezing the dried coating between heavy rolls to a target thickness and porosity.'],['Cross-web / machine direction','Across the roll width / along its length.'],['DCIR','DC internal resistance: the voltage drop during a short current pulse, divided by the current.'],['DFN / P2D','Doyle–Fuller–Newman model, the standard "pseudo-two-dimensional" lithium-ion physics model.'],['Digital thread','The linked record of a product from raw material to test, so any result can be traced to its causes.'],['Formation','The first slow charges after assembly, which grow a protective film (SEI) on the anode.'],['Gaussian process','A regression model that predicts a mean and an uncertainty, strong with small datasets.'],['Lithium plating','Lithium depositing as metal on the anode surface instead of entering it. Loses capacity and can grow into shorts.'],['Mass loading','Grams (or mAh) of active material per square centimeter of electrode.'],['N/P ratio','Negative-to-positive capacity ratio, usually ~1.05–1.2, so the anode can always take the cathode\'s lithium.'],['Ontology','A shared, formal vocabulary of what things are and how they relate. BattINFO is the battery one.'],['Porosity','Fraction of the coating volume that is pore space filled with electrolyte.'],['Residual / model discrepancy','The difference between what was measured and what the model predicted.'],['Slot-die coating','Pumping slurry through a precise slot onto moving foil. Edges tend to come out slightly heavy.'],['Surrogate','A fast model trained to imitate a slow one.'],['Tortuosity','How winding the ion paths through the pores are, relative to a straight line.']];
+const G=[['Active material','The part of an electrode that stores lithium: graphite (anode) or a metal oxide such as NMC811 (cathode).'],['Anode overhang','How far the anode extends past the cathode at the edges, typically ~0.5 mm. Too little invites plating at the edge.'],['C-rate','Current relative to capacity. 1C empties the cell in an hour; 3C in 20 minutes.'],['Calendering','Squeezing the dried coating between heavy rolls to a target thickness and porosity.'],['Cross-web / machine direction','Across the roll width / along its length.'],['DCIR','DC internal resistance: the voltage drop during a short current pulse, divided by the current.'],['DFN / P2D','Doyle–Fuller–Newman model, the standard "pseudo-two-dimensional" lithium-ion physics model.'],['EWMA chart','Exponentially weighted moving average control chart: a running average that forgets slowly, so a small steady drift crosses its limit sooner than single points would.'],['Digital thread','The linked record of a product from raw material to test, so any result can be traced to its causes.'],['Formation','The first slow charges after assembly, which grow a protective film (SEI) on the anode.'],['Gaussian process','A regression model that predicts a mean and an uncertainty, strong with small datasets.'],['Lithium plating','Lithium depositing as metal on the anode surface instead of entering it. Loses capacity and can grow into shorts.'],['Mass loading','Grams (or mAh) of active material per square centimeter of electrode.'],['N/P ratio','Negative-to-positive capacity ratio, usually ~1.05–1.2, so the anode can always take the cathode\'s lithium.'],['Ontology','A shared, formal vocabulary of what things are and how they relate. BattINFO is the battery one.'],['Porosity','Fraction of the coating volume that is pore space filled with electrolyte.'],['Residual / model discrepancy','The difference between what was measured and what the model predicted.'],['Slot-die coating','Pumping slurry through a precise slot onto moving foil. Edges tend to come out slightly heavy.'],['Surrogate','A fast model trained to imitate a slow one.'],['Tortuosity','How winding the ion paths through the pores are, relative to a straight line.']];
 document.getElementById('gloss').innerHTML=G.map(([t,d])=>`<dt>${t}</dt><dd>${d}</dd>`).join('');
 document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);b.textContent='Copied'}catch(e){b.textContent='Select and copy'}setTimeout(()=>b.textContent='Copy',1800)}));
 }

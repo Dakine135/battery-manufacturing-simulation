@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap">
 <link rel="stylesheet" href="/static/style.css">
 <style>
-#gwrap svg{min-width:860px}
+#gwrap svg{min-width:1040px}
 .story{font-size:18px;max-width:80ch;margin:14px 0}
 .story b{font-weight:600}
 dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0;font-size:14px}
@@ -67,10 +67,10 @@ async function trace(serial) {
   draw();
 }
 function draw() {
-  const svg = $('#g'), W = Math.max(860, $('#gwrap').clientWidth - 2);
+  const svg = $('#g'), W = Math.max(1040, $('#gwrap').clientWidth - 2);
   const cols = {}; data.nodes.forEach(n => { const c = Math.min(ORDER.indexOf(n.label) < 0 ? 5 : ORDER.indexOf(n.label), 5); (cols[c] ||= []).push(n) });
   const side = data.nodes.filter(n => ORDER.indexOf(n.label) > 4 || n.label === 'Equipment');
-  const pos = {}; const colW = (W - 40) / 6, nodeW = Math.min(150, colW - 18);
+  const pos = {}; const colW = (W - 40) / 6, nodeW = Math.min(150, colW * 0.6);
   const left = data.nodes.filter(n => ORDER.indexOf(n.label) >= 0 && ORDER.indexOf(n.label) <= 4);
   const H = Math.max(300, 70 * Math.max(2, ...[0, 1, 2, 3, 4].map(c => left.filter(n => ORDER.indexOf(n.label) === c).length), side.length) + 40);
   [0, 1, 2, 3, 4].forEach(c => { const ns = left.filter(n => ORDER.indexOf(n.label) === c).sort((a, b) => String(a.props.electrode || '').localeCompare(String(b.props.electrode || ''))); ns.forEach((n, i) => pos[n.id] = [20 + c * colW, (H / (ns.length + 1)) * (i + 1)]) });
@@ -79,7 +79,7 @@ function draw() {
   let g = `<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>`;
   data.edges.forEach(e => { const a = pos[e.source], b = pos[e.target]; if (!a || !b) return; const x1 = a[0] + nodeW, y1 = a[1], x2 = b[0] - 2, y2 = b[1]; const thick = e.type === 'CUT_INTO' && e.props.loading_ratio !== undefined; const mx = (x1 + x2) / 2;
     g += `<path d="M${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="${thick ? 4 : 1.4}" marker-end="url(#a)"/>`;
-    g += `<text x="${mx}" y="${(y1 + y2) / 2 - 6}" text-anchor="middle" font-size="11" fill-opacity=".75">${esc(e.type)}${thick ? ` L${e.props.lane} @${fmt(e.props.meter_from, 1)}m` : ''}</text>` });
+    g += `<text x="${mx}" y="${(y1 + y2) / 2 - 6}" text-anchor="middle" font-size="10.5" fill="currentColor" paint-order="stroke" stroke="var(--zone)" stroke-width="5" stroke-linejoin="round">${esc(e.type)}${thick ? ` L${e.props.lane} @${fmt(e.props.meter_from, 1)}m` : ''}</text>` });
   data.nodes.forEach(n => { const [x, y] = pos[n.id]; const p = n.props; const bad = (n.label === 'EOLTest' && p.result !== 'PASS') || (n.label === 'Prediction' && p.plating_risk) || (n.label === 'CTInspection' && p.pass === false);
     const v = p[KEY[n.label]] ?? p.equipment_id; const sub = n.label === 'Prediction' ? `${fmt(v, 1)} mV` : String(v ?? '');
     g += `<g data-id="${esc(n.id)}" style="cursor:pointer"><rect x="${x}" y="${y - 22}" width="${nodeW}" height="44" rx="22" fill="var(--bg)" stroke="${bad ? 'var(--bad)' : n.label === 'Cell' ? 'var(--cu)' : 'currentColor'}" stroke-width="${bad || n.label === 'Cell' ? 2.4 : 1.2}" stroke-opacity="${bad || n.label === 'Cell' ? 1 : .5}"/><text x="${x + nodeW / 2}" y="${y - 3}" text-anchor="middle" font-size="12" font-weight="600">${esc(n.label === 'Equipment' ? (p.type || 'Equipment') : n.label)}</text><text x="${x + nodeW / 2}" y="${y + 13}" text-anchor="middle" font-size="11" fill-opacity=".75">${esc(sub.length > 22 ? sub.slice(0, 21) + '…' : sub)}</text></g>` });

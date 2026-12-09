@@ -55,19 +55,19 @@
 {
 nav('/designer');
 const C = [
-  { k: 'loading_ratio', t: 'Anode loading', u: '× nominal', min: 0.90, max: 1.12, step: 0.005, d: 3, help: 'Coating weight vs. design. Heavy edges reach about 1.06; the coating excursion dips to 0.94.' },
+  { k: 'loading_ratio', t: 'Anode loading', u: '× nominal', min: 0.90, max: 1.12, step: 0.005, d: 3, help: 'Coating weight vs. design. Heavy edges reach about 1.06; the coating dip on roll A-003 reaches 0.94.' },
   { k: 'porosity', t: 'Anode porosity', u: '', min: 0.19, max: 0.30, step: 0.0025, d: 4, help: 'Set by calendering. Design is 0.25; over-compressed heavy edges reach about 0.23.' },
   { k: 'fc_c_rate', t: 'Fast-charge rate', u: 'C', min: 0.5, max: 1.5, step: 0.05, d: 2, help: 'The factory check is 1C, 10 % → 80 %.' },
-  { k: 'contact_mohm', t: 'Weld contact resistance', u: 'mΩ', min: 0, max: 5, step: 0.1, d: 1, help: 'Physics only. Normal welds are about 0.4 mΩ; drifting station W-3 reaches 3.5.' },
+  { k: 'contact_mohm', t: 'Weld contact resistance', u: 'mΩ', min: 0, max: 5, step: 0.1, d: 1, help: 'Physics only. 0 = a perfect weld, which is what the surrogate assumes. Normal factory welds add about 0.4 mΩ; drifting station W-3 reaches 3.5.' },
 ];
-const P = { 'Nominal design': [1, .25, 1, .4], 'Heavy edge, lane 8': [1.056, .229, 1, .4], 'Coating excursion': [0.94, .271, 1, .4], 'Worn weld (W-3)': [1, .25, 1, 3.3], 'Faster charge 1.4C': [1, .25, 1.4, .4], 'Dense and thick': [1.1, .2, 1.2, .4] };
+const P = { 'Nominal design': [1, .25, 1, 0], 'Heavy edge, lane 8': [1.056, .229, 1, 0], 'Coating dip': [0.94, .271, 1, 0], 'Worn weld (W-3)': [1, .25, 1, 3.3], 'Faster charge 1.4C': [1, .25, 1.4, 0], 'Dense and thick': [1.1, .2, 1.2, 0] };
 const OUT = [
   { k: 'capacity_ah', t: 'Capacity (pre-formation)', u: 'Ah', d: 3, spec: 4.65 / 0.935, specT: 'spec ≥ 4.65 Ah after formation', lo: true },
   { k: 'dcir_mohm', t: 'DC resistance', u: 'mΩ', d: 2, spec: 32.0, specT: 'spec ≤ 32 mΩ', lo: false },
   { k: 'plating_margin_mv', t: 'Min. anode potential', u: 'mV', d: 1, spec: -10, specT: 'guard band ≥ −10 mV', lo: true },
   { k: 'dt_fc_c', t: 'Temp. rise, fast charge', u: '°C', d: 2, spec: null, specT: 'no spec; watched for safety', lo: false },
 ];
-const st = { loading_ratio: 1, porosity: .25, fc_c_rate: 1, contact_mohm: .4 }; let phys = null, grid = null, gridKey = '';
+const st = { loading_ratio: 1, porosity: .25, fc_c_rate: 1, contact_mohm: 0 }; let phys = null, grid = null, gridKey = '';
 $('#ctls').innerHTML = C.map(c => `<div class="ctl"><label for="s-${c.k}">${c.t}<span id="v-${c.k}"></span></label><input type="range" id="s-${c.k}" min="${c.min}" max="${c.max}" step="${c.step}"><small>${c.help}</small></div>`).join('');
 $('#presets').innerHTML = Object.keys(P).map(n => `<button class="chip" data-p="${esc(n)}">${esc(n)}</button>`).join('');
 $('#out').innerHTML = OUT.map(o => `<div class="kpi" id="k-${o.k}"><div class="t">${o.t}</div><div class="v" id="m-${o.k}">–</div><div class="bar" id="b-${o.k}"></div><div class="s">${o.specT}</div><div class="phys" id="p-${o.k}"></div></div>`).join('');
@@ -116,10 +116,11 @@ async function runPhysics() {
   const b = $('#run'); b.disabled = true; b.textContent = 'Solving PyBaMM…';
   try {
     phys = await api('/api/physics', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(st) });
-    OUT.forEach(o => { const v = phys[o.k], s = phys.surrogate[o.k]; const z = s.sd > 0 ? Math.abs(v - s.mean) / s.sd : 0; $('#p-' + o.k).textContent = `Physics: ${fmt(v, o.d)} ${o.u} · surrogate off by ${fmt(s.mean - v, o.d)} (${fmt(z, 1)}σ)` });
+    OUT.forEach(o => { const v = phys[o.k], s = phys.surrogate[o.k]; const inside = Math.abs(v - s.mean) <= 2 * s.sd + 10 ** -o.d; $('#p-' + o.k).textContent = `Physics: ${fmt(v, o.d)} ${o.u} · surrogate ${fmt(s.mean - v, o.d)} away, ${inside ? 'inside' : 'outside'} its ±2σ band` });
+    if (st.contact_mohm > 0) $('#p-dcir_mohm').textContent += `. The gap is the ${fmt(st.contact_mohm, 1)} mΩ weld the surrogate never saw: model discrepancy, which calibration learns.`;
     $('#runnote').textContent = `Physics solved in ${fmt(phys.solve_s, 2)} s (three experiments: capacity, resistance pulse, fast charge). Anode thickness ${fmt(phys.thickness_um, 1)} µm.`;
     $('#curves').hidden = false; const fc = phys.curves.fast_charge, dc = phys.curves.discharge;
-    lineChart($('#c1'), [{ x: fc.t_min, y: fc.margin_mv, color: css('--cu') }], { hlines: [{ y: 0, color: css('--bad'), label: 'plating threshold 0 mV' }, { y: -10, color: css('--warn'), label: 'guard band −10' }], xlabel: 'minutes', ylabel: 'mV vs Li/Li⁺' });
+    lineChart($('#c1'), [{ x: fc.t_min, y: fc.margin_mv, color: css('--cu') }], { hlines: [{ y: 0, color: css('--bad'), label: 'plating threshold 0 mV' }, { y: -10, color: css('--warn'), label: 'guard band −10 mV', left: true, below: true }], ymin: Math.min(-25, ...fc.margin_mv), ymax: 60, xlabel: 'minutes', ylabel: 'mV vs Li/Li⁺' });
     lineChart($('#c2'), [{ x: dc.t_min, y: dc.v, color: css('--sl') }], { xlabel: 'minutes', ylabel: 'volts' });
   } catch (e) { $('#runnote').innerHTML = `<span class="err">${esc(e.message)}</span>` }
   b.disabled = false; b.textContent = 'Run physics';
@@ -127,7 +128,7 @@ async function runPhysics() {
 C.forEach(c => $('#s-' + c.k).addEventListener('input', e => { st[c.k] = +e.target.value; if (c.k !== 'contact_mohm') clearPhys(); else syncInputs(); if (c.k !== 'contact_mohm') update() }));
 $('#presets').addEventListener('click', e => { const n = e.target.dataset.p; if (!n) return; [st.loading_ratio, st.porosity, st.fc_c_rate, st.contact_mohm] = P[n]; clearPhys(); update() });
 $('#run').addEventListener('click', runPhysics);
-$('#reset').addEventListener('click', () => { Object.assign(st, { loading_ratio: 1, porosity: .25, fc_c_rate: 1, contact_mohm: .4 }); clearPhys(); update() });
+$('#reset').addEventListener('click', () => { Object.assign(st, { loading_ratio: 1, porosity: .25, fc_c_rate: 1, contact_mohm: 0 }); clearPhys(); update() });
 $('#mapout').addEventListener('change', () => { gridKey = ''; drawMap() }); $('#mapmode').addEventListener('change', drawMap);
 const ro = new ResizeObserver(() => grid && drawMap()); ro.observe($('#mapwrap'));
 update();

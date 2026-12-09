@@ -1,4 +1,4 @@
-# Local-only Neo4j + NeoDash for the battery digital thread.
+# Local-only Neo4j for the battery digital thread.
 # Ports bind to 127.0.0.1 so nothing is exposed to the network.
 services:
   neo4j:
@@ -13,10 +13,3 @@ services:
       NEO4J_server_memory_pagecache_size: 512M
     volumes:
       - ./neo4j/data:/data
-  neodash:
-    image: neo4jlabs/neodash:latest
-    container_name: battery-neodash
-    ports:
-      - "127.0.0.1:5005:5005"   # NeoDash: http://localhost:5005
-    depends_on:
-      - neo4j

@@ -128,6 +128,10 @@ def load() -> Surrogate:
 if __name__ == "__main__":
     import sys
 
+    # Re-import through the package so the saved model refers to battery_thread.surrogate.Surrogate,
+    # not __main__.Surrogate, and can be loaded from anywhere.
+    from battery_thread import surrogate as pkg
+
     if "--fit-only" not in sys.argv:
-        sweep()
-    fit()
+        pkg.sweep()
+    pkg.fit()

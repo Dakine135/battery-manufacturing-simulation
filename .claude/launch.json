@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "battery-thread",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "uvicorn", "battery_thread.app:app", "--port", "8000"],
+      "port": 8000
+    }
+  ]
+}

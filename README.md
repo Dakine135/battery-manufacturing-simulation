@@ -12,7 +12,7 @@ Requirements: [uv](https://docs.astral.sh/uv/), Docker Desktop.
 
 ```powershell
 uv sync
-docker compose up -d                      # Neo4j (localhost:7474) + NeoDash (localhost:5005)
+docker compose up -d                      # Neo4j Browser at localhost:7474
 uv run battery-thread                     # factory -> surrogate -> calibrate -> graph, ~10 min
 uv run uvicorn battery_thread.app:app --port 8000
 ```

@@ -30,7 +30,7 @@ from neo4j import GraphDatabase
 
 from .factory import DATA, SLURRY, SPEC_CAPACITY_MIN_AH, SPEC_DCIR_MAX_MOHM, SPEC_OVERHANG_MIN_MM, SPEC_PLATING_MIN_MV
 
-URI = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
+URI = os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687")  # not localhost: Windows tries IPv6 first and stalls
 AUTH = ("neo4j", os.environ.get("NEO4J_PASSWORD", "battery-thread-dev"))
 MODEL_ID = "gp-surrogate+discrepancy"
 MODEL_VERSION = "2026.12.0"
@@ -221,9 +221,9 @@ ORDER BY cells DESC""",
     },
     "trace_cell": {
         "title": "Trace one cell back to its raw materials",
-        "cypher": """MATCH (c:Cell {serial: $serial})
-MATCH (lot:RawMaterialLot)-[:CONSUMED_IN]->(b:SlurryBatch)-[:COATED_INTO]->(r:ElectrodeRoll)
-      -[cut:CUT_INTO]->(s:ElectrodeStrip)-[:WOUND_INTO]->(c)
+        "cypher": """MATCH (c:Cell {serial: $serial})<-[:WOUND_INTO]-(s:ElectrodeStrip)
+      <-[cut:CUT_INTO]-(r:ElectrodeRoll)<-[:COATED_INTO]-(b:SlurryBatch)
+OPTIONAL MATCH (lot:RawMaterialLot)-[:CONSUMED_IN]->(b)
 OPTIONAL MATCH (c)-[:WELDED_AT]->(w:WeldStation)
 OPTIONAL MATCH (c)-[:TESTED_BY]->(t:EOLTest)
 OPTIONAL MATCH (c)-[:PREDICTED_BY]->(p:Prediction)
@@ -236,9 +236,10 @@ RETURN c.serial AS serial, s.electrode AS electrode, r.roll_id AS roll, b.batch_
     "trace_paths": {
         "title": "The same trace, as graph paths (for drawing)",
         "cypher": """MATCH (c:Cell {serial: $serial})
-MATCH p1 = (:RawMaterialLot)-[:CONSUMED_IN]->(:SlurryBatch)-[:COATED_INTO]->(:ElectrodeRoll)-[:CUT_INTO]->(:ElectrodeStrip)-[:WOUND_INTO]->(c)
+MATCH p1 = (c)<-[:WOUND_INTO]-(:ElectrodeStrip)<-[:CUT_INTO]-(:ElectrodeRoll)<-[:COATED_INTO]-(b:SlurryBatch)
+OPTIONAL MATCH p0 = (:RawMaterialLot)-[:CONSUMED_IN]->(b)
 OPTIONAL MATCH p2 = (c)-[:WELDED_AT|INSPECTED_BY|TESTED_BY|PREDICTED_BY|WOUND_ON]->()
-RETURN collect(DISTINCT p1) + collect(DISTINCT p2) AS paths""",
+RETURN collect(DISTINCT p0) + collect(DISTINCT p1) + collect(DISTINCT p2) AS paths""",
     },
     "station_dcir": {
         "title": "Resistance failures and residual alarms by weld station",

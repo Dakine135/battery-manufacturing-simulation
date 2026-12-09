@@ -8,10 +8,17 @@ async function api(path, opts) {
   return r.json();
 }
 function nav(active) {
-  const links = [['/', 'Overview'], ['/designer', 'Cell Designer'], ['/factory', 'Factory'], ['/trace', 'Trace'], ['http://localhost:7474', 'Neo4j Browser ↗'], ['http://localhost:5005', 'NeoDash ↗']];
+  const links = [['/', 'Overview'], ['/designer', 'Cell Designer'], ['/factory', 'Factory'], ['/trace', 'Trace'], ['http://127.0.0.1:7474', 'Neo4j Browser ↗']];
   $('#top').innerHTML = '<b>Battery Thread</b>' + links.map(([h, t]) => `<a href="${h}" class="${h === active ? 'on' : ''}"${h.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${t}</a>`).join('');
 }
-function css(name) { return getComputedStyle(document.body).getPropertyValue(name).trim() }
+// Resolve a CSS colour variable to rgb(): canvas cannot parse light-dark() expressions.
+const _css = {};
+function css(name) {
+  if (_css[name]) return _css[name];
+  const el = document.createElement('span'); el.style.color = `var(${name})`; el.style.display = 'none'; document.body.appendChild(el);
+  const v = getComputedStyle(el).color; el.remove(); return (_css[name] = v);
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { for (const k in _css) delete _css[k] });
 // Diverging/sequential colour ramp: t in [0,1]
 function ramp(t, stops = [[43, 76, 126], [143, 177, 217], [240, 217, 181], [200, 16, 46]]) {
   t = Math.max(0, Math.min(1, t)); const k = Math.min(stops.length - 2, Math.floor(t * (stops.length - 1))); const f = t * (stops.length - 1) - k;
@@ -30,8 +37,9 @@ function lineChart(svg, series, o = {}) {
   (o.bands || []).forEach(b => { g += `<rect x="${X(b.x0)}" y="${m.t}" width="${X(b.x1) - X(b.x0)}" height="${H - m.t - m.b}" fill="${b.color}" opacity=".5"/>` });
   ticks(y0, y1, W < 520 ? 4 : 6).forEach(v => { g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" stroke-opacity=".1"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill-opacity=".7">${v}</text>` });
   ticks(x0, x1, W < 520 ? 4 : 8).forEach(v => { g += `<text x="${X(v)}" y="${H - m.b + 18}" text-anchor="middle" font-size="12" fill-opacity=".7">${v}</text>` });
-  (o.hlines || []).forEach(h => { g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(h.y)}" y2="${Y(h.y)}" stroke="${h.color}" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W - m.r - 4}" y="${Y(h.y) - 5}" text-anchor="end" font-size="12" fill="${h.color}">${esc(h.label)}</text>` });
-  series.forEach(s => { const d = s.x.map((v, i) => `${i ? 'L' : 'M'}${X(v).toFixed(1)} ${Y(s.y[i]).toFixed(1)}`).join(''); g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} stroke-linejoin="round"/>` });
+  (o.hlines || []).forEach(h => { g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(h.y)}" y2="${Y(h.y)}" stroke="${h.color}" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${h.left ? m.l + 6 : W - m.r - 4}" y="${Y(h.y) + (h.below ? 15 : -5)}" text-anchor="${h.left ? 'start' : 'end'}" font-size="12" fill="${h.color}">${esc(h.label)}</text>` });
+  const cid = 'c' + Math.random().toString(36).slice(2, 8); g += `<clipPath id="${cid}"><rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}"/></clipPath>`;
+  series.forEach(s => { const d = s.x.map((v, i) => `${i ? 'L' : 'M'}${X(v).toFixed(1)} ${Y(s.y[i]).toFixed(1)}`).join(''); g += `<path clip-path="url(#${cid})" d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} stroke-linejoin="round"/>` });
   if (o.xlabel) g += `<text x="${W - m.r}" y="${H - 4}" text-anchor="end" font-size="12" fill-opacity=".7">${esc(o.xlabel)}</text>`;
   if (o.ylabel) g += `<text x="${m.l}" y="${m.t - 2}" font-size="12" fill-opacity=".7" dy="-2">${esc(o.ylabel)}</text>`;
   svg.innerHTML = g; return { X, Y };

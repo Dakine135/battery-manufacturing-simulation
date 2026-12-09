@@ -137,7 +137,8 @@ def build(workers: int | None = None) -> pd.DataFrame:
     cdf["cathode_roll"] = cdf.anode_roll.str.replace("A-", "C-")
     cdf["winder"] = np.where(cdf.lane <= 4, "WND-1", "WND-2")
     stations = ["W-1", "W-2", "W-3", "W-4"]
-    cdf["weld_station"] = [stations[i % 4] for i in range(n)]
+    # Each cell goes to whichever welder is free: random, so stations do not line up with lanes.
+    cdf["weld_station"] = np.random.default_rng(SEED + 1).choice(stations, n)
 
     frac = cdf.seq / (n - 1)
     contact = rng.normal(WELD_BASELINE_MOHM, WELD_BASELINE_SD, n)
