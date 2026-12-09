@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cell Designer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+.out{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.out .kpi .v small{font-size:15px;color:var(--mute);font-weight:500}
+.bar{position:relative;height:10px;border-radius:5px;background:var(--zone);margin:10px 0 4px}
+.bar i{position:absolute;top:0;bottom:0;border-radius:5px;background:color-mix(in srgb,var(--cu) 45%,transparent)}
+.bar b{position:absolute;top:-4px;width:2px;height:18px;background:var(--ink)}
+.bar em{position:absolute;top:-5px;width:2px;height:20px;background:var(--bad)}
+.phys{font-size:13.5px;margin-top:6px;font-variant-numeric:tabular-nums}
+#mapwrap{aspect-ratio:1.5;max-height:460px}
+#map{width:100%;height:100%;cursor:crosshair}
+</style>
+</head>
+<body>
+<nav id="top" class="top"></nav>
+<div class="page">
+  <h1>Cell Designer: what the anode's structure does to one cell</h1>
+  <p class="lede">Move a slider and the Gaussian-process surrogate answers in about a millisecond, with its uncertainty. Press <b>Run physics</b> to solve the real PyBaMM model (about a second) and see how far the surrogate was off.</p>
+  <div class="grid2">
+    <aside class="panel zone">
+      <h3>Presets</h3>
+      <div class="chips" id="presets"></div>
+      <div id="ctls"></div>
+      <div class="row"><button class="primary" id="run">Run physics</button><button id="reset">Reset</button></div>
+      <p class="note" id="runnote">Contact resistance only affects the physics run: the surrogate was trained on the engineering model, which assumes perfect welds.</p>
+    </aside>
+    <section>
+      <div class="out" id="out"></div>
+      <div class="legend"><span><span class="sw" style="background:color-mix(in srgb,var(--cu) 45%,transparent)"></span>surrogate ± 2σ</span><span><span class="sw" style="background:var(--ink)"></span>surrogate mean</span><span><span class="sw" style="background:var(--bad)"></span>spec limit</span><span>Physics capacity is before formation; the factory measures about 6.5 % less after formation.</span></div>
+      <div class="sec">
+        <div class="row"><h2 style="margin:0">Where the surrogate is confident</h2>
+          <select id="mapout" aria-label="Output to map"><option value="plating_margin_mv">Anode potential (plating margin)</option><option value="capacity_ah">Capacity</option><option value="dcir_mohm">DC resistance</option><option value="dt_fc_c">Temperature rise</option></select>
+          <select id="mapmode" aria-label="Show mean or uncertainty"><option value="mean">Prediction</option><option value="sd">Uncertainty (σ)</option></select></div>
+        <div class="fig" id="mapwrap"><canvas id="map"></canvas></div>
+        <p class="note">Horizontal: anode loading. Vertical: porosity. Dots: physics runs the surrogate was trained on at a similar C-rate. The ring is your current design; click anywhere to move it. Uncertainty grows where there are no dots, which is where a new physics run teaches the surrogate the most (active learning).</p>
+      </div>
+      <div class="sec" id="curves" hidden>
+        <h2>Inside the physics run</h2>
+        <div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin-top:0">
+          <div><h3>Anode potential next to the separator, during the fast charge</h3><div class="fig"><svg id="c1"></svg></div><p class="note">Below 0 mV lithium can plate as metal instead of entering the graphite. The minimum usually comes late in the charge, when the anode is nearly full.</p></div>
+          <div><h3>Cell voltage, C/5 capacity discharge</h3><div class="fig"><svg id="c2"></svg></div><p class="note">The area under this curve (in amp-hours) is the capacity. A lighter anode coating runs out of room for lithium sooner.</p></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+<script src="/static/common.js"></script>
+<script>
+{
+nav('/designer');
+const C = [
+  { k: 'loading_ratio', t: 'Anode loading', u: '× nominal', min: 0.90, max: 1.12, step: 0.005, d: 3, help: 'Coating weight vs. design. Heavy edges reach about 1.06; the coating excursion dips to 0.94.' },
+  { k: 'porosity', t: 'Anode porosity', u: '', min: 0.19, max: 0.30, step: 0.0025, d: 4, help: 'Set by calendering. Design is 0.25; over-compressed heavy edges reach about 0.23.' },
+  { k: 'fc_c_rate', t: 'Fast-charge rate', u: 'C', min: 0.5, max: 1.5, step: 0.05, d: 2, help: 'The factory check is 1C, 10 % → 80 %.' },
+  { k: 'contact_mohm', t: 'Weld contact resistance', u: 'mΩ', min: 0, max: 5, step: 0.1, d: 1, help: 'Physics only. Normal welds are about 0.4 mΩ; drifting station W-3 reaches 3.5.' },
+];
+const P = { 'Nominal design': [1, .25, 1, .4], 'Heavy edge, lane 8': [1.056, .229, 1, .4], 'Coating excursion': [0.94, .271, 1, .4], 'Worn weld (W-3)': [1, .25, 1, 3.3], 'Faster charge 1.4C': [1, .25, 1.4, .4], 'Dense and thick': [1.1, .2, 1.2, .4] };
+const OUT = [
+  { k: 'capacity_ah', t: 'Capacity (pre-formation)', u: 'Ah', d: 3, spec: 4.65 / 0.935, specT: 'spec ≥ 4.65 Ah after formation', lo: true },
+  { k: 'dcir_mohm', t: 'DC resistance', u: 'mΩ', d: 2, spec: 32.0, specT: 'spec ≤ 32 mΩ', lo: false },
+  { k: 'plating_margin_mv', t: 'Min. anode potential', u: 'mV', d: 1, spec: -10, specT: 'guard band ≥ −10 mV', lo: true },
+  { k: 'dt_fc_c', t: 'Temp. rise, fast charge', u: '°C', d: 2, spec: null, specT: 'no spec; watched for safety', lo: false },
+];
+const st = { loading_ratio: 1, porosity: .25, fc_c_rate: 1, contact_mohm: .4 }; let phys = null, grid = null, gridKey = '';
+$('#ctls').innerHTML = C.map(c => `<div class="ctl"><label for="s-${c.k}">${c.t}<span id="v-${c.k}"></span></label><input type="range" id="s-${c.k}" min="${c.min}" max="${c.max}" step="${c.step}"><small>${c.help}</small></div>`).join('');
+$('#presets').innerHTML = Object.keys(P).map(n => `<button class="chip" data-p="${esc(n)}">${esc(n)}</button>`).join('');
+$('#out').innerHTML = OUT.map(o => `<div class="kpi" id="k-${o.k}"><div class="t">${o.t}</div><div class="v" id="m-${o.k}">–</div><div class="bar" id="b-${o.k}"></div><div class="s">${o.specT}</div><div class="phys" id="p-${o.k}"></div></div>`).join('');
+function syncInputs() { C.forEach(c => { $('#s-' + c.k).value = st[c.k]; $('#v-' + c.k).textContent = Number(st[c.k]).toFixed(c.d) + (c.u ? ' ' + c.u : '') }) }
+let pending = 0;
+async function update() {
+  syncInputs(); const my = ++pending;
+  const q = new URLSearchParams({ loading_ratio: st.loading_ratio, porosity: st.porosity, fc_c_rate: st.fc_c_rate });
+  try {
+    const r = await api('/api/surrogate?' + q); if (my !== pending) return;
+    OUT.forEach(o => {
+      const { mean, sd } = r[o.k]; $('#m-' + o.k).innerHTML = `${fmt(mean, o.d)} <small>± ${fmt(2 * sd, o.d)} ${o.u}</small>`;
+      const span = { capacity_ah: [4.6, 5.8], dcir_mohm: [28, 34], plating_margin_mv: [-60, 30], dt_fc_c: [2, 14] }[o.k];
+      const X = v => Math.max(0, Math.min(100, (v - span[0]) / (span[1] - span[0]) * 100));
+      $('#b-' + o.k).innerHTML = `<i style="left:${X(mean - 2 * sd)}%;width:${Math.max(1, X(mean + 2 * sd) - X(mean - 2 * sd))}%"></i><b style="left:${X(mean)}%"></b>` + (o.spec !== null ? `<em style="left:${X(o.spec)}%"></em>` : '');
+      const bad = o.spec !== null && (o.lo ? mean < o.spec : mean > o.spec); $('#k-' + o.k).classList.toggle('bad', bad);
+    });
+  } catch (e) { $('#m-capacity_ah').innerHTML = `<span class="err">${esc(e.message)}</span>` }
+  drawMap();
+}
+async function drawMap() {
+  const out = $('#mapout').value, mode = $('#mapmode').value, key = out + st.fc_c_rate;
+  if (key !== gridKey) { gridKey = key; grid = await api(`/api/surrogate/grid?output=${out}&fc_c_rate=${st.fc_c_rate}&n=40`) }
+  const cv = $('#map'), W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); const m = { l: 56, r: 12, t: 12, b: 40 };
+  const L = grid.loading, Po = grid.porosity, Z = grid[mode], n = L.length; const flat = Z.flat(); let z0 = Math.min(...flat), z1 = Math.max(...flat);
+  const cw = (W - m.l - m.r) / n, ch = (H - m.t - m.b) / n;
+  const blues = [[247, 249, 252], [181, 84, 31]];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const t = (Z[i][j] - z0) / (z1 - z0 || 1); g.fillStyle = mode === 'sd' ? ramp(t, blues) : ramp(out === 'plating_margin_mv' || out === 'capacity_ah' ? 1 - t : t); g.fillRect(m.l + i * cw, H - m.b - (j + 1) * ch, cw + .6, ch + .6) }
+  const X = v => m.l + (v - L[0]) / (L[n - 1] - L[0]) * (W - m.l - m.r), Y = v => H - m.b - (v - Po[0]) / (Po[n - 1] - Po[0]) * (H - m.t - m.b);
+  if (out === 'plating_margin_mv' && mode === 'mean') { // draw the guard-band contour cells
+    g.strokeStyle = '#111'; g.lineWidth = 1.5; for (let i = 0; i < n - 1; i++) for (let j = 0; j < n - 1; j++) { if ((Z[i][j] < -10) !== (Z[i + 1][j] < -10)) { g.beginPath(); g.moveTo(m.l + (i + 1) * cw, H - m.b - j * ch); g.lineTo(m.l + (i + 1) * cw, H - m.b - (j + 1) * ch); g.stroke() } if ((Z[i][j] < -10) !== (Z[i][j + 1] < -10)) { g.beginPath(); g.moveTo(m.l + i * cw, H - m.b - (j + 1) * ch); g.lineTo(m.l + (i + 1) * cw, H - m.b - (j + 1) * ch); g.stroke() } }
+  }
+  g.fillStyle = '#111'; grid.train.forEach(p => { g.beginPath(); g.arc(X(p.l), Y(p.p), 2.6, 0, 7); g.fill() });
+  g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(X(st.loading_ratio), Y(st.porosity), 9, 0, 7); g.stroke(); g.strokeStyle = '#111'; g.lineWidth = 1.5; g.stroke();
+  g.fillStyle = css('--ink'); g.font = '12px Inter'; g.textAlign = 'center';
+  [0.90, 0.95, 1.0, 1.05, 1.10].forEach(v => g.fillText(v.toFixed(2), X(v), H - m.b + 16)); g.fillText('anode loading (× nominal)', (m.l + W - m.r) / 2, H - 6);
+  g.textAlign = 'right'; [0.20, 0.225, 0.25, 0.275, 0.30].forEach(v => g.fillText(v.toFixed(3), m.l - 6, Y(v) + 4));
+  g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = '600 12px Inter';
+  const lab = mode === 'sd' ? `uncertainty σ: ${z0.toFixed(2)} – ${z1.toFixed(2)}` : `${out === 'plating_margin_mv' ? 'black line = −10 mV guard band · ' : ''}range ${z0.toFixed(2)} – ${z1.toFixed(2)}`;
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(m.l + 6, m.t + 4, g.measureText(lab).width + 12, 20); g.fillStyle = '#fff'; g.fillText(lab, m.l + 12, m.t + 18);
+  cv.onclick = ev => { const r = cv.getBoundingClientRect(); const l = L[0] + (ev.clientX - r.left - m.l) / (W - m.l - m.r) * (L[n - 1] - L[0]); const p = Po[0] + (H - m.b - (ev.clientY - r.top)) / (H - m.t - m.b) * (Po[n - 1] - Po[0]); if (l >= L[0] && l <= L[n - 1] && p >= Po[0] && p <= Po[n - 1]) { st.loading_ratio = +l.toFixed(3); st.porosity = +p.toFixed(4); clearPhys(); update() } };
+}
+function clearPhys() { phys = null; OUT.forEach(o => $('#p-' + o.k).textContent = ''); $('#curves').hidden = true }
+async function runPhysics() {
+  const b = $('#run'); b.disabled = true; b.textContent = 'Solving PyBaMM…';
+  try {
+    phys = await api('/api/physics', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(st) });
+    OUT.forEach(o => { const v = phys[o.k], s = phys.surrogate[o.k]; const z = s.sd > 0 ? Math.abs(v - s.mean) / s.sd : 0; $('#p-' + o.k).textContent = `Physics: ${fmt(v, o.d)} ${o.u} · surrogate off by ${fmt(s.mean - v, o.d)} (${fmt(z, 1)}σ)` });
+    $('#runnote').textContent = `Physics solved in ${fmt(phys.solve_s, 2)} s (three experiments: capacity, resistance pulse, fast charge). Anode thickness ${fmt(phys.thickness_um, 1)} µm.`;
+    $('#curves').hidden = false; const fc = phys.curves.fast_charge, dc = phys.curves.discharge;
+    lineChart($('#c1'), [{ x: fc.t_min, y: fc.margin_mv, color: css('--cu') }], { hlines: [{ y: 0, color: css('--bad'), label: 'plating threshold 0 mV' }, { y: -10, color: css('--warn'), label: 'guard band −10' }], xlabel: 'minutes', ylabel: 'mV vs Li/Li⁺' });
+    lineChart($('#c2'), [{ x: dc.t_min, y: dc.v, color: css('--sl') }], { xlabel: 'minutes', ylabel: 'volts' });
+  } catch (e) { $('#runnote').innerHTML = `<span class="err">${esc(e.message)}</span>` }
+  b.disabled = false; b.textContent = 'Run physics';
+}
+C.forEach(c => $('#s-' + c.k).addEventListener('input', e => { st[c.k] = +e.target.value; if (c.k !== 'contact_mohm') clearPhys(); else syncInputs(); if (c.k !== 'contact_mohm') update() }));
+$('#presets').addEventListener('click', e => { const n = e.target.dataset.p; if (!n) return; [st.loading_ratio, st.porosity, st.fc_c_rate, st.contact_mohm] = P[n]; clearPhys(); update() });
+$('#run').addEventListener('click', runPhysics);
+$('#reset').addEventListener('click', () => { Object.assign(st, { loading_ratio: 1, porosity: .25, fc_c_rate: 1, contact_mohm: .4 }); clearPhys(); update() });
+$('#mapout').addEventListener('change', () => { gridKey = ''; drawMap() }); $('#mapmode').addEventListener('change', drawMap);
+const ro = new ResizeObserver(() => grid && drawMap()); ro.observe($('#mapwrap'));
+update();
+}
+</script>
+</body>
+</html>

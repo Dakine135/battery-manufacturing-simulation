@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+#gwrap svg{min-width:860px}
+.story{font-size:18px;max-width:80ch;margin:14px 0}
+.story b{font-weight:600}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0;font-size:14px}
+dt{color:var(--mute)}dd{margin:0;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<nav id="top" class="top"></nav>
+<div class="page">
+  <h1>Trace: follow one cell back through the digital thread</h1>
+  <p class="lede">Each lookup runs a live Cypher query against Neo4j. The query text is shown below the graph; paste it into Neo4j Browser to explore further.</p>
+  <div class="row">
+    <input type="text" id="serial" aria-label="Cell serial" placeholder="M50-26120000" style="width:16em">
+    <button class="primary" id="go">Trace</button>
+    <span class="note" style="margin:0">Examples:</span><span class="chips" id="ex" style="margin:0"></span>
+  </div>
+  <p class="story" id="story"></p>
+  <div class="fig" id="gwrap" style="overflow-x:auto"><svg id="g"></svg></div>
+  <div class="legend">Click a node to see its stored properties. Thick edge = a relationship that carries data (the cut position on the roll).</div>
+  <div class="grid2 sec" style="grid-template-columns:minmax(0,1fr) minmax(260px,380px)">
+    <div><h2>The query</h2><button id="copy" style="float:right">Copy</button><pre id="cy"></pre></div>
+    <div class="panel"><h3 id="ptitle">Node properties</h3><dl id="props"><dt>–</dt><dd>Click a node.</dd></dl></div>
+  </div>
+  <div class="sec">
+    <div class="row"><h2 style="margin:0">Fleet questions</h2><select id="q" aria-label="Named query"></select><button id="runq">Run</button></div>
+    <pre id="qcy"></pre>
+    <div class="scroll"><table id="qt"></table></div>
+  </div>
+</div>
+<script src="/static/common.js"></script>
+<script>
+{
+nav('/trace');
+const ORDER = ['RawMaterialLot', 'SlurryBatch', 'ElectrodeRoll', 'ElectrodeStrip', 'Cell', 'Equipment', 'CTInspection', 'EOLTest', 'Prediction', 'Model'];
+const KEY = { RawMaterialLot: 'lot_id', SlurryBatch: 'batch_id', ElectrodeRoll: 'roll_id', ElectrodeStrip: 'strip_id', Cell: 'serial', Equipment: 'equipment_id', CTInspection: 'inspection_id', EOLTest: 'result', Prediction: 'plating_margin_mv', Model: 'model_id' };
+let data = null;
+async function examples() {
+  try {
+    const cells = await api('/api/cells'); const pick = f => cells.find(f);
+    const ex = [['Low capacity', pick(c => c.eol_result === 'FAIL_CAPACITY')], ['High resistance', pick(c => c.eol_result === 'FAIL_DCIR')], ['Plating risk', pick(c => c.plating_risk && c.eol_result === 'PASS')], ['CT reject', pick(c => c.eol_result === 'REJECT_CT')], ['Good cell', pick(c => c.eol_result === 'PASS' && !c.plating_risk && c.lane === 4)]].filter(e => e[1]);
+    $('#ex').innerHTML = ex.map(([t, c]) => `<button class="chip" data-s="${esc(c.serial)}">${t}</button>`).join('');
+    return ex[0] && ex[0][1].serial;
+  } catch (e) { return null }
+}
+async function trace(serial) {
+  $('#serial').value = serial; history.replaceState(null, '', '?serial=' + encodeURIComponent(serial));
+  $('#story').textContent = 'Querying Neo4j…';
+  try { data = await api('/api/trace/' + encodeURIComponent(serial)) } catch (e) { $('#story').innerHTML = `<span class="err">${esc(e.message)}</span>`; return }
+  const an = data.rows.find(r => r.electrode === 'anode') || data.rows[0];
+  const res = an.result, risk = an.plating_risk;
+  const why = res === 'FAIL_CAPACITY' ? `Its anode strip came from a light patch of the coating (loading ${fmt(an.loading_ratio, 3)}× nominal), so the anode had less room for lithium.`
+    : res === 'FAIL_DCIR' ? `Its structure is normal (porosity ${fmt(an.porosity, 3)}), so the extra resistance did not come from the electrode. Look at the weld station: ${an.weld_station}.`
+    : res === 'REJECT_CT' ? `CT found too little anode overhang at the jellyroll edge, an assembly defect unrelated to the coating.`
+    : risk ? `It passed every test, but the physics model predicts its anode potential drops to ${fmt(an.plating_margin_mv, 1)} mV during a 1C charge. Porosity ${fmt(an.porosity, 3)} on lane ${an.lane} is denser than design.`
+    : `Nothing unusual: design-range structure, normal resistance, and a comfortable predicted plating margin (${fmt(an.plating_margin_mv, 1)} mV).`;
+  $('#story').innerHTML = `<b>${esc(an.serial)}</b>: test result <span class="tag t-${esc(res)}">${esc(res)}</span>${risk ? ' <span class="tag t-RISK">plating risk (model)</span>' : ''}. Anode from roll <b>${esc(an.roll)}</b>, lane <b>${esc(an.lane)}</b>, meters <b>${fmt(an.meter_from, 1)}</b>–${fmt(an.meter_from + 1.58, 1)}, slurry batch <b>${esc(an.batch)}</b>. ${esc(why)}`;
+  $('#cy').textContent = data.cypher.replace('$serial', `'${serial}'`);
+  draw();
+}
+function draw() {
+  const svg = $('#g'), W = Math.max(860, $('#gwrap').clientWidth - 2);
+  const cols = {}; data.nodes.forEach(n => { const c = Math.min(ORDER.indexOf(n.label) < 0 ? 5 : ORDER.indexOf(n.label), 5); (cols[c] ||= []).push(n) });
+  const side = data.nodes.filter(n => ORDER.indexOf(n.label) > 4 || n.label === 'Equipment');
+  const pos = {}; const colW = (W - 40) / 6, nodeW = Math.min(150, colW - 18);
+  const left = data.nodes.filter(n => ORDER.indexOf(n.label) >= 0 && ORDER.indexOf(n.label) <= 4);
+  const H = Math.max(300, 70 * Math.max(2, ...[0, 1, 2, 3, 4].map(c => left.filter(n => ORDER.indexOf(n.label) === c).length), side.length) + 40);
+  [0, 1, 2, 3, 4].forEach(c => { const ns = left.filter(n => ORDER.indexOf(n.label) === c).sort((a, b) => String(a.props.electrode || '').localeCompare(String(b.props.electrode || ''))); ns.forEach((n, i) => pos[n.id] = [20 + c * colW, (H / (ns.length + 1)) * (i + 1)]) });
+  side.forEach((n, i) => pos[n.id] = [20 + 5 * colW, (H / (side.length + 1)) * (i + 1)]);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.style.height = H + 'px';
+  let g = `<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>`;
+  data.edges.forEach(e => { const a = pos[e.source], b = pos[e.target]; if (!a || !b) return; const x1 = a[0] + nodeW, y1 = a[1], x2 = b[0] - 2, y2 = b[1]; const thick = e.type === 'CUT_INTO' && e.props.loading_ratio !== undefined; const mx = (x1 + x2) / 2;
+    g += `<path d="M${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="${thick ? 4 : 1.4}" marker-end="url(#a)"/>`;
+    g += `<text x="${mx}" y="${(y1 + y2) / 2 - 6}" text-anchor="middle" font-size="11" fill-opacity=".75">${esc(e.type)}${thick ? ` L${e.props.lane} @${fmt(e.props.meter_from, 1)}m` : ''}</text>` });
+  data.nodes.forEach(n => { const [x, y] = pos[n.id]; const p = n.props; const bad = (n.label === 'EOLTest' && p.result !== 'PASS') || (n.label === 'Prediction' && p.plating_risk) || (n.label === 'CTInspection' && p.pass === false);
+    const v = p[KEY[n.label]] ?? p.equipment_id; const sub = n.label === 'Prediction' ? `${fmt(v, 1)} mV` : String(v ?? '');
+    g += `<g data-id="${esc(n.id)}" style="cursor:pointer"><rect x="${x}" y="${y - 22}" width="${nodeW}" height="44" rx="22" fill="var(--bg)" stroke="${bad ? 'var(--bad)' : n.label === 'Cell' ? 'var(--cu)' : 'currentColor'}" stroke-width="${bad || n.label === 'Cell' ? 2.4 : 1.2}" stroke-opacity="${bad || n.label === 'Cell' ? 1 : .5}"/><text x="${x + nodeW / 2}" y="${y - 3}" text-anchor="middle" font-size="12" font-weight="600">${esc(n.label === 'Equipment' ? (p.type || 'Equipment') : n.label)}</text><text x="${x + nodeW / 2}" y="${y + 13}" text-anchor="middle" font-size="11" fill-opacity=".75">${esc(sub.length > 22 ? sub.slice(0, 21) + '…' : sub)}</text></g>` });
+  svg.innerHTML = g;
+  svg.querySelectorAll('g[data-id]').forEach(el => el.addEventListener('click', () => { const n = data.nodes.find(x => x.id === el.dataset.id); $('#ptitle').textContent = n.label; $('#props').innerHTML = Object.entries(n.props).filter(([k]) => !k.endsWith('_json')).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(typeof v === 'number' ? +v.toFixed(4) : v)}</dd>`).join('') }));
+}
+async function queries() {
+  const qs = await api('/api/queries'); const names = Object.keys(qs).filter(k => !['trace_cell', 'trace_paths'].includes(k));
+  $('#q').innerHTML = names.map(k => `<option value="${esc(k)}">${esc(qs[k].title)}</option>`).join('');
+  const run = async () => { const k = $('#q').value; $('#qcy').textContent = qs[k].cypher.replace('$batch', "'SB-02'"); try { const r = await api(`/api/query/${k}?batch=SB-02`); const cols = r.rows.length ? Object.keys(r.rows[0]) : []; $('#qt').innerHTML = `<thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${r.rows.slice(0, 60).map(row => `<tr>${cols.map(c => `<td class="${typeof row[c] === 'number' ? 'n' : ''}">${esc(typeof row[c] === 'number' ? +row[c].toFixed(4) : row[c])}</td>`).join('')}</tr>`).join('')}</tbody>` } catch (e) { $('#qt').innerHTML = `<tr><td class="err">${esc(e.message)}</td></tr>` } };
+  $('#runq').addEventListener('click', run); $('#q').addEventListener('change', run); run();
+}
+$('#go').addEventListener('click', () => trace($('#serial').value.trim()));
+$('#serial').addEventListener('keydown', e => { if (e.key === 'Enter') trace($('#serial').value.trim()) });
+$('#ex').addEventListener('click', e => e.target.dataset.s && trace(e.target.dataset.s));
+$('#copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#cy').textContent); $('#copy').textContent = 'Copied' } catch (e) { } setTimeout(() => $('#copy').textContent = 'Copy', 1500) });
+new ResizeObserver(() => data && draw()).observe($('#gwrap'));
+(async () => { const first = await examples(); const s = new URLSearchParams(location.search).get('serial') || first; if (s) trace(s); queries() })();
+}
+</script>
+</body>
+</html>

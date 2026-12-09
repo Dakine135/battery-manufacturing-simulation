@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+#rollwrap{height:360px}
+#roll{width:100%;height:100%;cursor:pointer}
+#tip{position:absolute;pointer-events:none;background:var(--strip);color:#fff;font-size:13px;padding:6px 9px;border-radius:6px;display:none;white-space:nowrap;z-index:2}
+.lanes{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;height:150px;margin-top:8px}
+.lanes div{background:var(--warn);border-radius:3px 3px 0 0;position:relative;min-height:2px}
+.lanes span{position:absolute;top:-20px;left:0;right:0;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+.lanelab{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;font-size:12px;color:var(--mute);text-align:center}
+</style>
+</head>
+<body>
+<nav id="top" class="top"></nav>
+<div class="page">
+  <h1 id="title">Factory: three anode rolls, one week of cells</h1>
+  <p class="lede">Every cell below was simulated with PyBaMM using the structure of the exact strip of electrode it was wound from, then "tested" with formation loss and test noise added. Click a cell to trace it.</p>
+  <div class="kpis" id="kpis" style="margin-top:16px"></div>
+
+  <div class="sec">
+    <div class="row"><h2 style="margin:0">Roll map</h2>
+      <select id="roll" aria-label="Roll"></select>
+      <select id="field" aria-label="Map field"><option value="loading_ratio">Coating loading</option><option value="porosity">Porosity after calendering</option></select>
+      <select id="overlay" aria-label="Cell overlay"><option value="result">Cells: test result</option><option value="risk">Cells: plating risk (model)</option><option value="none">No cells</option></select></div>
+    <div class="fig" id="rollwrap"><canvas id="roll"></canvas><div id="tip"></div></div>
+    <div class="legend" id="legend"></div>
+    <p class="note">Seen from above, the web runs left to right (meters) and the cross-web position runs top to bottom (mm, operator side at the top, drive side at the bottom). Dashed lines are the slitter knives; the outer 15 mm is trimmed and scrapped. Each small box is one cell's 1.58 m strip.</p>
+  </div>
+
+  <div class="grid2 sec" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)">
+    <div>
+      <h2>Plating-risk flags by lane</h2>
+      <div class="lanes" id="lanes"></div><div class="lanelab"></div>
+      <p class="note">From the calibrated model's virtual sensor, all three rolls. A real line cannot measure anode potential on a sealed cell; this flag exists only because the physics model does.</p>
+      <div id="vs" class="note"></div>
+    </div>
+    <div>
+      <h2>Weld-station control chart</h2>
+      <div class="fig"><svg id="ewma"></svg></div>
+      <div class="legend" id="slegend"></div>
+      <p class="note">EWMA of each cell's calibrated resistance residual (measured − calibrated prediction), per weld station. The shaded window is the "golden" period the calibration was fitted on. The dashed line is the 3σ control limit.</p>
+    </div>
+  </div>
+
+  <div class="sec panel">
+    <h2>What calibration learned</h2>
+    <div class="scroll"><table id="cal"></table></div>
+    <p class="note">"Raw bias" is how far the pure physics surrogate is from measurements in the golden window. The discrepancy model removes it. Capacity's bias is the lithium consumed during formation, which the physics model never simulated.</p>
+  </div>
+</div>
+<script src="/static/common.js"></script>
+<script>
+{
+nav('/factory');
+const COL = { PASS: '--sl', FAIL_CAPACITY: '--bad', FAIL_DCIR: '--bad', REJECT_CT: '--bad' };
+let sum, map, cellsByRoll = {}, hit = [];
+async function init() {
+  try { sum = await api('/api/summary') } catch (e) { $('#kpis').innerHTML = `<p class="err">${esc(e.message)}. Run the pipeline first (see README).</p>`; return }
+  const r = sum.results, tot = sum.cells, fails = tot - (r.PASS || 0);
+  const k = [['Cells built', tot, `${sum.rolls.length} anode rolls × 8 lanes`, ''], ['Passed test', r.PASS || 0, `${fmt((r.PASS || 0) / tot * 100, 1)} % yield`, 'ok'], ['Low capacity', r.FAIL_CAPACITY || 0, 'below 4.65 Ah', 'bad'], ['High resistance', r.FAIL_DCIR || 0, 'above 32 mΩ', 'bad'], ['CT reject', r.REJECT_CT || 0, 'overhang below 0.25 mm', 'bad'], ['Plating risk (model)', sum.plating_risk, 'anode potential below −10 mV', '']];
+  $('#kpis').innerHTML = k.map(([t, v, s, c]) => `<div class="kpi ${c}"><div class="t">${t}</div><div class="v">${esc(v)}</div><div class="s">${esc(s)}</div></div>`).join('');
+  $('#title').textContent = `Factory: ${tot.toLocaleString()} cells, ${fails} failed test, ${sum.plating_risk} flagged by the model`;
+  $('#roll').innerHTML = sum.rolls.map(x => `<option>${esc(x.roll_id)}</option>`).join('');
+  $('#roll').value = sum.rolls[sum.rolls.length - 1].roll_id;
+  drawCal(); lanes(); stations(); loadRoll();
+}
+async function loadRoll() {
+  const id = $('#roll').value;
+  map = await api(`/api/rollmap/${encodeURIComponent(id)}?field=${$('#field').value}`);
+  cellsByRoll[id] ||= await api(`/api/cells?roll_id=${encodeURIComponent(id)}`);
+  drawRoll();
+}
+function drawRoll() {
+  const cv = $('#roll'), W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); const m = { l: 44, r: 10, t: 10, b: 30 };
+  const xs = map.x_m, ys = map.y_mm, V = map.values, fl = V.flat(); const lo = map.field === 'porosity' ? 0.215 : 0.92, hi = map.field === 'porosity' ? 0.28 : 1.10;
+  const X = v => m.l + v / xs[xs.length - 1] * (W - m.l - m.r), Y = v => m.t + v / map.web_mm * (H - m.t - m.b);
+  const cw = (W - m.l - m.r) / xs.length + .6, ch = (H - m.t - m.b) / ys.length + .6;
+  for (let i = 0; i < xs.length; i++) for (let j = 0; j < ys.length; j++) { let t = (V[i][j] - lo) / (hi - lo); if (map.field === 'porosity') t = 1 - t; g.fillStyle = ramp(t); g.fillRect(X(xs[i]) - cw / 2, Y(ys[j]) - ch / 2, cw, ch) }
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(m.l, Y(0), W - m.l - m.r, Y(map.trim_mm) - Y(0)); g.fillRect(m.l, Y(map.web_mm - map.trim_mm), W - m.l - m.r, Y(map.web_mm) - Y(map.web_mm - map.trim_mm));
+  g.strokeStyle = '#fff'; g.setLineDash([5, 4]); g.lineWidth = 1; for (let l = 0; l <= map.lanes; l++) { const y = Y(map.trim_mm + l * map.lane_mm); g.beginPath(); g.moveTo(m.l, y); g.lineTo(W - m.r, y); g.stroke() } g.setLineDash([]);
+  hit = []; const ov = $('#overlay').value;
+  if (ov !== 'none') for (const c of cellsByRoll[map.roll_id]) {
+    const show = ov === 'result' ? c.eol_result !== 'PASS' : c.plating_risk; if (!show) continue;
+    const x0 = X(c.meter_from), x1 = X(c.meter_to), y0 = Y(map.trim_mm + (c.lane - 1) * map.lane_mm) + 3, y1 = Y(map.trim_mm + c.lane * map.lane_mm) - 3;
+    g.fillStyle = ov === 'result' ? css(COL[c.eol_result]) : css('--warn'); g.globalAlpha = .9; g.fillRect(x0, y0, Math.max(2, x1 - x0 - 1), y1 - y0); g.globalAlpha = 1; hit.push([x0, x1, y0, y1, c]);
+  }
+  if (ov !== 'none') for (const c of cellsByRoll[map.roll_id]) { if (!hit.find(h => h[4] === c)) hit.push([X(c.meter_from), X(c.meter_to), Y(map.trim_mm + (c.lane - 1) * map.lane_mm), Y(map.trim_mm + c.lane * map.lane_mm), c]) }
+  g.fillStyle = css('--ink'); g.font = '12px Inter'; g.textAlign = 'center'; for (let v = 0; v <= xs[xs.length - 1]; v += W < 520 ? 50 : 25) g.fillText(v + ' m', X(v), H - 10);
+  g.textAlign = 'right'; for (let l = 1; l <= map.lanes; l++) g.fillText('L' + l, m.l - 6, Y(map.trim_mm + (l - .5) * map.lane_mm) + 4);
+  $('#legend').innerHTML = `<span><span class="sw" style="background:linear-gradient(90deg,${ramp(0)},${ramp(.5)},${ramp(1)})"></span>${map.field === 'porosity' ? `porosity ${hi} → ${lo} (denser = warmer)` : `loading ${lo} → ${hi} × nominal`}</span>` + (ov === 'result' ? `<span><span class="sw" style="background:${css('--bad')}"></span>failed end-of-line test</span>` : ov === 'risk' ? `<span><span class="sw" style="background:${css('--warn')}"></span>plating risk flagged by model</span>` : '');
+}
+function cellAt(ev) { const r = $('#roll').getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top; return [hit.find(h => x >= h[0] && x <= h[1] && y >= h[2] && y <= h[3]), x, y] }
+$('#roll').addEventListener('mousemove', ev => { const [h, x, y] = cellAt(ev), tip = $('#tip'); if (!h) { tip.style.display = 'none'; return } const c = h[4]; tip.style.display = 'block'; tip.style.left = Math.min(x + 12, $('#rollwrap').clientWidth - 260) + 'px'; tip.style.top = (y + 12) + 'px'; tip.textContent = `${c.serial} · L${c.lane} @ ${c.meter_from} m · ${c.eol_result}${c.plating_risk ? ' · plating risk' : ''} · ε ${fmt(c.porosity, 3)}` });
+$('#roll').addEventListener('mouseleave', () => $('#tip').style.display = 'none');
+$('#roll').addEventListener('click', ev => { const [h] = cellAt(ev); if (h) location.href = '/trace?serial=' + encodeURIComponent(h[4].serial) });
+['roll', 'field'].forEach(id => $('#' + id).addEventListener('change', loadRoll)); $('#overlay').addEventListener('change', drawRoll);
+new ResizeObserver(() => map && drawRoll()).observe($('#rollwrap'));
+function lanes() {
+  const by = sum.calibration.plating_risk_by_lane || {}, mx = Math.max(1, ...Object.values(by));
+  $('#lanes').innerHTML = Array.from({ length: 8 }, (_, i) => { const v = by[i + 1] || 0; return `<div style="height:${v / mx * 100}%"><span>${v}</span></div>` }).join('');
+  document.querySelector('.lanelab').innerHTML = Array.from({ length: 8 }, (_, i) => `<span>L${i + 1}${i === 0 ? ' op.' : i === 7 ? ' drive' : ''}</span>`).join('');
+  const vs = sum.calibration.plating_virtual_sensor; if (vs) $('#vs').textContent = `Checked against the simulation's hidden truth: ${vs.true_risk_cells} cells truly below the guard band; the model flagged ${vs.caught} of them, with ${vs.false_alarms} false alarms.`;
+}
+async function stations() {
+  const s = await api('/api/stations'); const cols = { 'W-1': '#7d8796', 'W-2': '#4f7cac', 'W-3': css('--bad'), 'W-4': '#5a9e7c' };
+  const ser = Object.entries(s.series).map(([k, v]) => ({ x: v.seq, y: v.ewma, color: cols[k] || '#888', width: k === 'W-3' ? 2.5 : 1.5, label: k }));
+  lineChart($('#ewma'), ser, { height: 260, hlines: [{ y: s.limit, color: css('--warn'), label: `control limit +${fmt(s.limit, 2)} mΩ` }, { y: -s.limit, color: css('--warn'), label: '' }], bands: [{ x0: 0, x1: s.golden_cells, color: css('--rule') }], xlabel: 'production sequence', ylabel: 'EWMA residual, mΩ' });
+  const al = Object.entries(s.alarms).filter(([, a]) => a).map(([k, a]) => `${k} alarmed at cell #${a.seq}`).join('; ');
+  $('#slegend').innerHTML = Object.entries(cols).map(([k, c]) => `<span><span class="sw" style="background:${c}"></span>${k}</span>`).join('') + `<span>${esc(al || 'no alarms')}</span>`;
+}
+function drawCal() {
+  const o = sum.calibration.outputs || {}; const names = { capacity_ah: ['Capacity', 'Ah', 3], dcir_mohm: ['DC resistance', 'mΩ', 3], dt_fc_c: ['Temp. rise', '°C', 2] };
+  $('#cal').innerHTML = '<thead><tr><th>Output</th><th class="n">Raw bias</th><th class="n">Bias %</th><th class="n">Error after calibration</th><th>Physical meaning</th></tr></thead><tbody>' + Object.entries(o).map(([k, v]) => `<tr><td>${names[k][0]}</td><td class="n">${fmt(v.raw_bias, names[k][2])} ${names[k][1]}</td><td class="n">${fmt(v.relative_bias_pct, 2)} %</td><td class="n">± ${fmt(v.calibrated_mae_golden, names[k][2])} ${names[k][1]}</td><td>${{ capacity_ah: 'lithium lost to the SEI layer during formation', dcir_mohm: 'normal tab-weld contact resistance', dt_fc_c: 'contact heating; otherwise noise' }[k]}</td></tr>`).join('') + '</tbody>';
+}
+init();
+}
+</script>
+</body>
+</html>
