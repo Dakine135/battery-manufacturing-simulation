@@ -8,7 +8,7 @@ async function api(path, opts) {
   return r.json();
 }
 function nav(active) {
-  const links = [['/', 'Overview'], ['/designer', 'Cell Designer'], ['/factory', 'Factory'], ['/trace', 'Trace'], ['http://127.0.0.1:7474', 'Neo4j Browser ↗']];
+  const links = [['/', 'Overview'], ['/designer', 'Cell Designer'], ['/factory', 'Factory'], ['/trace', 'Trace'], ['/inside', 'Inside the cell'], ['/xray', 'Cell X-ray'], ['/line', 'Factory line'], ['http://127.0.0.1:7474', 'Neo4j Browser ↗']];
   $('#top').innerHTML = '<b>Battery Thread</b>' + links.map(([h, t]) => `<a href="${h}" class="${h === active ? 'on' : ''}"${h.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${t}</a>`).join('');
 }
 // Resolve a CSS colour variable to rgb(): canvas cannot parse light-dark() expressions.

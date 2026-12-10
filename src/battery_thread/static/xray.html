@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cell X-ray</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/three-page.css">
+<style>
+.pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.pick input{width:200px}
+.status{display:inline-block;padding:2px 8px;border-radius:5px;font-weight:600;font-size:12.5px}
+.status.PASS{background:#1f4d38;color:#a6e8c6}.status.FAIL{background:#5a1020;color:#ffb3bd}.status.REJECT{background:#5a4210;color:#ffe08a}
+#rollcv{width:100%;height:150px;display:block}
+.chk{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;min-height:40px}
+.chk input{width:18px;height:18px;accent-color:var(--cu)}
+</style>
+</head>
+<body>
+<nav id="top" class="top"></nav>
+<div class="page wide">
+  <h1>Cell X-ray: one cell's jelly roll, coloured by its own coating</h1>
+  <p class="lede">Every cell's anode is a 1.58 m strip cut from a coated roll, wound into a spiral 21 mm across. The strip here is coloured by the coating map at the exact place on the roll it was cut from, as the digital thread records it. Unwind it to see the strip; the panel on the right shows how the cell tested.</p>
+
+  <div class="pick">
+    <input type="text" id="serial" placeholder="Serial, e.g. M50-26120000" aria-label="Cell serial">
+    <button class="primary" id="go">Show cell</button>
+    <span class="chips" id="examples" style="margin:0"></span>
+  </div>
+
+  <div class="stage">
+    <div id="view" class="view"></div>
+    <div id="labels"></div>
+    <div class="side3d" id="side"></div>
+    <div class="busy" id="busy" hidden>Loading cell…</div>
+    <div class="legend3d" id="legend"></div>
+  </div>
+
+  <div class="bar3d">
+    <div class="ctlrow">
+      <label style="min-width:260px;flex:1">Unwind the anode <span id="uv">0 %</span><input type="range" id="unwind" min="0" max="1" step="0.002" value="0"></label>
+      <button id="playU">▶ Unwind</button>
+      <label>Colour by <select id="field"><option value="loading_ratio">Coating loading</option><option value="porosity">Porosity after calendering</option></select></label>
+      <label class="chk"><input type="checkbox" id="stretch"> Stretch colours to this strip</label>
+      <label class="chk"><input type="checkbox" id="cut" checked> Cutaway</label>
+      <label class="chk"><input type="checkbox" id="spin"> Slow spin</label>
+    </div>
+  </div>
+
+  <div class="tri">
+    <section class="panel" style="grid-column:1/-1">
+      <h3>Where this strip came from</h3>
+      <canvas id="rollcv"></canvas>
+      <p class="note" id="rollnote"></p>
+    </section>
+  </div>
+
+  <section class="panel honest">
+    <h3>What is real here and what is drawn</h3>
+    <ul>
+      <li><b>Real (from the simulated factory data):</b> the colours. They come from this strip's patch of the roll map: 0.5 m along the roll by 5 mm across, about 4 × 13 samples per strip, smoothly interpolated. Also real: the test results, the weld station and the roll position.</li>
+      <li><b>What the physics saw:</b> one average loading and porosity per cell. The colour variation inside the strip, such as the dense edge on lane 8, is exactly the detail the cell model averages away. That's a limit worth saying out loud.</li>
+      <li><b>Drawn:</b> the spiral geometry (about 40 turns to fit 1.58 m in a 21 mm can), the tabs and the can. The cathode spiral is shown only while wound.</li>
+    </ul>
+  </section>
+</div>
+
+<script src="/static/common.js"></script>
+<script type="importmap">{"imports":{"three":"/static/vendor/three.module.js","three/addons/":"/static/vendor/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { makeStage, labelLayer } from '/static/three-common.js';
+
+nav('/xray');
+const { scene, camera, controls, onFrame } = makeStage($('#view'), { pos: [95, 55, 120], target: [0, 0, 0], fov: 38 });
+const labels = labelLayer($('#labels'), camera, $('#view'));
+
+// ---- geometry constants (mm) ----
+const R_CAN = 10.5, H_CAN = 70, H_EL = 65, R0 = 2.3, R1 = 9.9, L = 1580;
+const P = Math.PI * (R1 * R1 - R0 * R0) / L;           // spiral pitch so the strip is 1580 mm long
+const NS = 2600, NH = 12;                               // segments along the strip and across its height
+const WEDGE = [-0.15, 1.45];                            // cutaway wedge (radians), facing +x
+
+const thetaAt = s => (-R0 + Math.sqrt(R0 * R0 + P * s / Math.PI)) / (P / (2 * Math.PI));
+function spiral(s, off = 0) { const t = thetaAt(s), r = R0 + P * t / (2 * Math.PI) + off; return [r * Math.cos(t), r * Math.sin(t), t] }
+
+// ---- static parts: can, caps, mandrel hole ----
+const can = new THREE.Mesh(new THREE.CylinderGeometry(R_CAN, R_CAN, H_CAN, 96, 1, true), new THREE.MeshPhysicalMaterial({ color: 0xaeb6c2, metalness: 0.6, roughness: 0.25, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
+scene.add(can);
+const ringMat = new THREE.MeshStandardMaterial({ color: 0x9aa3b0, metalness: 0.9, roughness: 0.3 });
+const top = new THREE.Mesh(new THREE.CylinderGeometry(R_CAN, R_CAN, 1.2, 96), ringMat); top.position.y = H_CAN / 2; scene.add(top);
+const btn = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 1.6, 64), ringMat); btn.position.y = H_CAN / 2 + 1.2; scene.add(btn);
+const bot = new THREE.Mesh(new THREE.CylinderGeometry(R_CAN, R_CAN, 0.8, 96), new THREE.MeshStandardMaterial({ color: 0x6f7784, metalness: 0.9, roughness: 0.35 })); bot.position.y = -H_CAN / 2; scene.add(bot);
+const plus = new THREE.Mesh(new THREE.TorusGeometry(R_CAN + 0.15, 0.35, 8, 96), new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.6 })); plus.rotation.x = Math.PI / 2; plus.position.y = H_CAN / 2 - 2; scene.add(plus);
+
+// ---- anode ribbon (rebuilt per unwind state) ----
+const nV = (NS + 1) * (NH + 1);
+const aPos = new Float32Array(nV * 3), aUV = new Float32Array(nV * 2);
+for (let i = 0; i <= NS; i++) for (let j = 0; j <= NH; j++) { const k = i * (NH + 1) + j; aUV[k * 2] = i / NS; aUV[k * 2 + 1] = j / NH }
+const aGeo = new THREE.BufferGeometry(); aGeo.setAttribute('position', new THREE.BufferAttribute(aPos, 3)); aGeo.setAttribute('uv', new THREE.BufferAttribute(aUV, 2));
+const tex = new THREE.DataTexture(new Uint8Array(128 * 32 * 4), 128, 32); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.colorSpace = THREE.SRGBColorSpace;
+const anode = new THREE.Mesh(aGeo, new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.05 }));
+scene.add(anode);
+// cathode spiral (wound part only), dark grey, slightly shorter
+const cPos = new Float32Array(nV * 3);
+const cGeo = new THREE.BufferGeometry(); cGeo.setAttribute('position', new THREE.BufferAttribute(cPos, 3));
+const cath = new THREE.Mesh(cGeo, new THREE.MeshStandardMaterial({ color: 0x3b4250, side: THREE.DoubleSide, roughness: 0.7, metalness: 0.2 }));
+scene.add(cath);
+// tabs + weld
+const tabMat = new THREE.MeshStandardMaterial({ color: 0xc9ccd3, metalness: 0.9, roughness: 0.3 });
+const aTab = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4, 3.5), tabMat); scene.add(aTab);
+const cTab = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5, 3), new THREE.MeshStandardMaterial({ color: 0xdfe3e8, metalness: 0.9, roughness: 0.25 })); cTab.position.set(R0 + 0.2, H_EL / 2 + 2.5, 0); scene.add(cTab);
+const weld = new THREE.Mesh(new THREE.SphereGeometry(1.1, 24, 16), new THREE.MeshStandardMaterial({ color: 0x6cc79a, emissive: 0x6cc79a, emissiveIntensity: 0.8 }));
+scene.add(weld);
+// everything that turns as the strip is pulled off
+const roll = new THREE.Group(); scene.add(roll); roll.add(anode, cath, aTab, cTab, weld);
+let rotA = 0; const rot = ([x, z]) => [x * Math.cos(rotA) + z * Math.sin(rotA), -x * Math.sin(rotA) + z * Math.cos(rotA)];
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+function rebuild(k, cutaway) {
+  const sc = L * (1 - k), [cx, cz] = spiral(sc);
+  const ds = 0.5, [nx, nz] = spiral(Math.max(0, sc - ds)), [fx, fz] = spiral(Math.max(sc, ds)), tl = Math.hypot(fx - nx, fz - nz) || 1, tx = (fx - nx) / tl, tz = (fz - nz) / tl;
+  rotA = k > 0 ? Math.atan2(tz, tx) : 0; roll.rotation.y = rotA;   // free strip runs along +x
+  const inWedge = new Uint8Array(NS + 1);
+  for (let i = 0; i <= NS; i++) {
+    const s = i / NS * L; let x, z;
+    if (s <= sc) { const p = spiral(s); x = p[0]; z = p[1]; const a = wrap(Math.atan2(z, x) - rotA); inWedge[i] = cutaway && a > WEDGE[0] && a < WEDGE[1] ? 1 : 0 }
+    else { x = cx + tx * (s - sc); z = cz + tz * (s - sc) }
+    const [qx, qz] = s <= sc ? spiral(s, -P / 2) : [0, 0];
+    for (let j = 0; j <= NH; j++) {
+      const v = i * (NH + 1) + j, y = -H_EL / 2 + j / NH * H_EL;
+      aPos[v * 3] = x; aPos[v * 3 + 1] = y; aPos[v * 3 + 2] = z;
+      cPos[v * 3] = qx; cPos[v * 3 + 1] = y * 0.98; cPos[v * 3 + 2] = qz;
+    }
+  }
+  const ai = [], ci = [];
+  for (let i = 0; i < NS; i++) {
+    const s = i / NS * L, wound = s < sc, skip = inWedge[i] && inWedge[i + 1];
+    for (let j = 0; j < NH; j++) {
+      const a = i * (NH + 1) + j, b = a + NH + 1, q = [a, b, a + 1, b, b + 1, a + 1];
+      if (!skip) ai.push(...q);
+      if (wound && (i + 1) / NS * L <= sc && !skip) ci.push(...q);
+    }
+  }
+  aGeo.setIndex(ai); cGeo.setIndex(ci);
+  aGeo.attributes.position.needsUpdate = cGeo.attributes.position.needsUpdate = true; aGeo.computeVertexNormals(); cGeo.computeVertexNormals();
+  aGeo.computeBoundingSphere(); cGeo.computeBoundingSphere();
+  // anode tab at the outer end of the strip, welded to the can bottom
+  const [ex, ez] = k > 0 ? [cx + tx * (L - sc), cz + tz * (L - sc)] : spiral(L);
+  aTab.position.set(ex, -H_EL / 2 - 1, ez); aTab.rotation.y = -Math.atan2(ez, ex);
+  weld.position.set(ex, -H_EL / 2 - 2.6, ez);
+  can.visible = top.visible = btn.visible = bot.visible = plus.visible = k < 0.02;
+  cTab.visible = true;
+  return { flatLen: L - sc, end: rot([ex, ez]), start: rot([cx, cz]) };
+}
+
+// ---- colours ----
+const DOM = { loading_ratio: [0.92, 1.08], porosity: [0.205, 0.285] };
+let C = null, U = { k: 0 }, lastBuilt = null;
+function bilinear(S, f, xm, ymm) {
+  const xs = S.x_m, ys = S.y_mm, V = S[f];
+  const fi = (a, v) => { if (v <= a[0]) return [0, 0, 0]; const n = a.length; if (v >= a[n - 1]) return [n - 1, n - 1, 0]; let i = 0; while (a[i + 1] < v) i++; return [i, i + 1, (v - a[i]) / (a[i + 1] - a[i])] };
+  const [i0, i1, wx] = fi(xs, xm), [j0, j1, wy] = fi(ys, ymm);
+  const a = V[i0][j0] + (V[i0][j1] - V[i0][j0]) * wy, b = V[i1][j0] + (V[i1][j1] - V[i1][j0]) * wy; return a + (b - a) * wx;
+}
+function paint() {
+  const c = C.cell, S = C.strip, f = $('#field').value, W = 128, Hh = 32, vals = new Float32Array(W * Hh);
+  for (let u = 0; u < W; u++) for (let v = 0; v < Hh; v++) vals[v * W + u] = bilinear(S, f, c.meter_from + u / (W - 1) * (c.meter_to - c.meter_from), c.cross_from_mm + v / (Hh - 1) * (c.cross_to_mm - c.cross_from_mm));
+  let [lo, hi] = DOM[f];
+  if ($('#stretch').checked) { lo = Math.min(...vals); hi = Math.max(...vals); if (hi - lo < 1e-4) { lo -= 0.005; hi += 0.005 } }
+  const d = tex.image.data;
+  for (let p = 0; p < W * Hh; p++) { const m = ramp((vals[p] - lo) / (hi - lo)).match(/\d+/g); d[p * 4] = +m[0]; d[p * 4 + 1] = +m[1]; d[p * 4 + 2] = +m[2]; d[p * 4 + 3] = 255 }
+  tex.needsUpdate = true;
+  const fmtv = v => f === 'porosity' ? v.toFixed(3) : v.toFixed(3);
+  $('#legend').innerHTML = `<span><i style="background:linear-gradient(90deg,${ramp(0)},${ramp(.33)},${ramp(.66)},${ramp(1)})"></i>${f === 'porosity' ? 'porosity' : 'loading vs nominal'} ${fmtv(lo)} → ${fmtv(hi)}${$('#stretch').checked ? ' (stretched to this strip)' : ''}</span><span>strip range: ${fmtv(Math.min(...vals))} – ${fmtv(Math.max(...vals))}; the physics saw the average, ${fmtv(c[f])}</span>`;
+}
+
+// ---- camera fitting ----
+let fit = null;
+controls.addEventListener('start', () => { fit = null });
+function fitView(k) {
+  const g = lastBuilt; if (!g) return;
+  const flat = g.flatLen, cx = k > 0 ? (g.start[0] + g.end[0]) / 2 : 0, cz = k > 0 ? (g.start[1] + g.end[1]) / 2 : 0;
+  const size = Math.max(H_CAN, flat * 0.42 + 30), dir = k > 0 ? new THREE.Vector3(0.18, 0.42, 1).normalize() : new THREE.Vector3(95, 55, 120).normalize();
+  const tgt = new THREE.Vector3(cx * 0.9, 0, cz * 0.9);
+  fit = { tgt, pos: tgt.clone().add(dir.multiplyScalar(size * 2.3)) };
+}
+onFrame(dt => {
+  if (fit) { const a = 1 - Math.exp(-dt * 5); controls.target.lerp(fit.tgt, a); camera.position.lerp(fit.pos, a); if (camera.position.distanceTo(fit.pos) < 0.5) fit = null }
+  if ($('#spin').checked) { const a = dt * 0.25, p = camera.position.clone().sub(controls.target); p.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); camera.position.copy(controls.target).add(p) }
+  if (anim) { U.k += anim * dt * 0.22; if (U.k >= 1 || U.k <= 0) { U.k = Math.max(0, Math.min(1, U.k)); anim = 0; $('#playU').textContent = U.k >= 1 ? '◀ Rewind' : '▶ Unwind' } setK(U.k, true) }
+  labels.update();
+});
+let anim = 0;
+function setK(k, fromAnim) {
+  U.k = k; $('#unwind').value = k; $('#uv').textContent = `${Math.round(k * 100)} % · ${(k * L / 1000).toFixed(2)} m out`;
+  lastBuilt = rebuild(k, $('#cut').checked); fitView(k); placeLabels();
+}
+function placeLabels() {
+  if (!C) return; const c = C.cell, g = lastBuilt, k = U.k;
+  const mid = [(g.start[0] + g.end[0]) / 2, (g.start[1] + g.end[1]) / 2];
+  const list = [[`Weld ${c.weld_station}`, [g.end[0], -H_EL / 2 - 7, g.end[1]], c.eol_result === 'FAIL_DCIR' ? 'bad' : c.dcir_alarm ? 'warn' : 'ok']];
+  if (k < 0.02) list.push(['top of the jelly roll = the lane edge at ' + Math.round(c.cross_to_mm) + ' mm across the web', [0, H_CAN / 2 + 7, 0]]);
+  else list.push([`top edge: ${Math.round(c.cross_to_mm)} mm across the web`, [mid[0], H_EL / 2 + 5, mid[1]]]);
+  if (k > 0.15) list.push([`${(k * L / 1000).toFixed(2)} m of anode pulled out (${c.anode_roll}, from ${(c.meter_to - k * (c.meter_to - c.meter_from)).toFixed(2)} m)`, [mid[0], -H_EL / 2 - 16, mid[1]]]);
+  labels.set(list);
+}
+
+// ---- side panel + roll overview ----
+function side() {
+  const c = C.cell, sp = C.specs, cls = c.eol_result === 'PASS' ? 'PASS' : c.eol_result === 'REJECT_CT' ? 'REJECT' : 'FAIL';
+  const row = (k, v, bad) => `<tr><td>${k}</td><td style="${bad ? 'color:#ff8a98;font-weight:600' : ''}">${v}</td></tr>`;
+  $('#side').innerHTML = `<h3>${esc(c.serial)} <span class="status ${cls}">${esc(c.eol_result.replace('_', ' '))}</span></h3>
+  <table>
+  ${row('Anode roll · lane', `${esc(c.anode_roll)} · lane ${c.lane}`)}
+  ${row('Position on roll', `${fmt(c.meter_from)}–${fmt(c.meter_to)} m`)}
+  ${row('Weld station', esc(c.weld_station), c.eol_result === 'FAIL_DCIR')}
+  ${row('Capacity (EOL)', `${fmt(c.eol_capacity_ah, 3)} Ah`, c.eol_capacity_ah < sp.capacity_ah)}
+  ${row('Resistance (EOL)', `${fmt(c.eol_dcir_mohm, 2)} mΩ`, c.eol_dcir_mohm > sp.dcir_mohm)}
+  ${row('CT overhang min', `${fmt(c.ct_overhang_min_mm, 2)} mm`, c.ct_overhang_min_mm < sp.overhang_mm)}
+  ${row('Plating margin (model)', `${fmt(c.pred_plating_margin_mv, 1)} mV`, c.plating_risk)}
+  ${row('Average loading · porosity', `${fmt(c.loading_ratio, 3)} · ${fmt(c.porosity, 3)}`)}
+  </table>
+  <p style="margin:8px 0 0"><a href="/trace?serial=${encodeURIComponent(c.serial)}">Trace it in the graph →</a></p>`;
+}
+async function drawRoll() {
+  const c = C.cell, m = await api(`/api/rollmap/${encodeURIComponent(c.anode_roll)}?field=${$('#field').value}&step=2`);
+  const cv = $('#rollcv'), W = cv.clientWidth, Hc = 150, dpr = devicePixelRatio || 1; cv.width = W * dpr; cv.height = Hc * dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const [lo, hi] = DOM[$('#field').value], nx = m.x_m.length, ny = m.y_mm.length, x0 = 40, w = W - 50, h = Hc - 34;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { g.fillStyle = ramp((m.values[i][j] - lo) / (hi - lo)); g.fillRect(x0 + i / nx * w, 6 + (1 - (j + 1) / ny) * h, w / nx + 0.6, h / ny + 0.6) }
+  const X = v => x0 + v / m.x_m[nx - 1] * w, Y = mm => 6 + (1 - mm / m.web_mm) * h;
+  g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.strokeRect(X(c.meter_from) - 2, Y(c.cross_to_mm), Math.max(4, X(c.meter_to) - X(c.meter_from) + 4), Y(c.cross_from_mm) - Y(c.cross_to_mm));
+  g.strokeStyle = '#111'; g.lineWidth = 1; g.strokeRect(X(c.meter_from) - 3.5, Y(c.cross_to_mm) - 1.5, Math.max(4, X(c.meter_to) - X(c.meter_from) + 7), Y(c.cross_from_mm) - Y(c.cross_to_mm) + 3);
+  g.fillStyle = css('--mute'); g.font = '12px Inter,sans-serif'; g.textAlign = 'left';
+  g.fillText(`${c.anode_roll}: 200 m long × 550 mm wide, 8 lanes`, x0, Hc - 8); g.textAlign = 'right'; g.fillText('meters along the roll →', W - 10, Hc - 8);
+  g.save(); g.translate(14, 6 + h / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('across web', 0, 0); g.restore();
+  $('#rollnote').textContent = `The white box is this cell's strip: lane ${c.lane}, ${fmt(c.meter_from)}–${fmt(c.meter_to)} m. Lane 8 sits at the drive-side edge, where the coater lays down extra slurry. Roll A-003 has a coating dip at 118–127 m.`;
+}
+
+async function load(serial) {
+  $('#busy').hidden = false;
+  try {
+    C = await api('/api/cell/' + encodeURIComponent(serial.trim()));
+    history.replaceState(null, '', '/xray?serial=' + encodeURIComponent(C.cell.serial)); $('#serial').value = C.cell.serial;
+    const bad = C.cell.eol_result === 'FAIL_DCIR', al = C.cell.dcir_alarm;
+    weld.material.color.set(bad ? 0xff5a6e : al ? 0xe3b341 : 0x6cc79a); weld.material.emissive.set(weld.material.color);
+    paint(); side(); setK(0); drawRoll();
+  } catch (e) { $('#side').innerHTML = `<h3>Not found</h3><p>${esc(e.message)}</p>` }
+  finally { $('#busy').hidden = true }
+}
+
+// ---- controls ----
+$('#unwind').oninput = () => { anim = 0; setK(+$('#unwind').value) };
+$('#playU').onclick = () => { anim = U.k >= 1 ? -1 : 1; $('#playU').textContent = '❚❚' };
+$('#cut').onchange = () => setK(U.k);
+$('#field').onchange = () => { if (C) { paint(); drawRoll() } };
+$('#stretch').onchange = () => C && paint();
+$('#go').onclick = () => load($('#serial').value);
+$('#serial').onkeydown = e => { if (e.key === 'Enter') load($('#serial').value) };
+(async () => {
+  const cl = await api('/api/cells'), pick = (fn, label) => { const c = cl.find(fn); return c ? [c.serial, label] : null };
+  const ex = [pick(c => c.eol_result === 'FAIL_CAPACITY', 'Coating dip (capacity fail)'), pick(c => c.lane === 8 && c.plating_risk && c.eol_result === 'PASS', 'Lane-8 edge (plating risk)'),
+    pick(c => c.eol_result === 'FAIL_DCIR', 'W-3 weld (resistance fail)'), pick(c => c.eol_result === 'REJECT_CT', 'CT reject'), pick(c => c.eol_result === 'PASS' && c.lane === 4 && !c.plating_risk, 'Good cell')].filter(Boolean);
+  $('#examples').innerHTML = ex.map(([s, l]) => `<button class="chip" data-s="${esc(s)}">${esc(l)}</button>`).join('');
+  $('#examples').onclick = e => { const b = e.target.closest('button'); if (b) load(b.dataset.s) };
+  load(new URLSearchParams(location.search).get('serial') || ex[1]?.[0] || cl[0].serial);
+})();
+</script>
+</body>
+</html>

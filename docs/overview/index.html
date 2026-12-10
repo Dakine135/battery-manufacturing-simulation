@@ -349,7 +349,7 @@ ORDER BY failed_cells DESC</code></pre>
       <tbody>
         <tr><td>Coating dip, roll A-003, meters 118–127 (6 % light)</td><td>36 cells fail capacity (below 4.65 Ah)</td><td>Graph query: failed cells → strip → roll lane and meters. All 36 land in that 9-meter band, across every lane.</td></tr>
         <tr><td>Heavy drive-side edge, densified by the calender (porosity ≈ 0.23)</td><td>No test fails. 365 lane-8 cells flagged by the model's plating check</td><td>Virtual sensor: calibrated surrogate predicts anode potential below −10 mV. Caught all 211 truly at-risk cells; the 154 extra flags sit just inside the line, because the model assumes perfect welds and errs on the safe side.</td></tr>
-        <tr><td>Weld station W-3 drifts from mid-production to +3.5 mΩ</td><td>197 cells fail resistance (above 32 mΩ), all from W-3</td><td>EWMA chart on calibrated residuals alarms at cell #1589. The first resistance failure is cell #2034, about 450 cells later.</td></tr>
+        <tr><td>Weld station W-3 drifts from mid-production to +3.5 mΩ</td><td>197 cells fail resistance (above 32 mΩ), all from W-3</td><td>EWMA chart on calibrated residuals alarms at cell #1589. The first resistance failure is cell #2092, about 500 cells later.</td></tr>
         <tr><td>Formation loss, 6.5 ± 0.4 %</td><td>Every measured capacity is lower than physics says</td><td>Discrepancy model learns a −6.51 % bias in the golden window and removes it.</td></tr>
         <tr><td>CT overhang distribution, plus 4 planted defects</td><td>52 cells rejected (1.7 %)</td><td>A separate inspection record per cell; unrelated to the electrode.</td></tr>
       </tbody>
@@ -414,7 +414,7 @@ ORDER BY failed_cells DESC</code></pre>
       <li><span class="tag t-real">Done</span> Gaussian-process surrogate, discrepancy calibration, EWMA weld-station monitoring</li>
       <li><span class="tag t-real">Done</span> Neo4j graph and trace queries</li>
       <li><span class="tag t-real">Done</span> Local playground: Cell Designer, Factory and Trace pages (run locally, see the README)</li>
-      <li><span class="tag t-plan">Stretch</span> 3D exploded cell view</li>
+      <li><span class="tag t-real">Done</span> 3-D views (local app): inside the electrode stack during a charge, a cell X-ray coloured by its own coating map, and a replay of the whole factory line</li>
     </ul>
   </div>
 </section>

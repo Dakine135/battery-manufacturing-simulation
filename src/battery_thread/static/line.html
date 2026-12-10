@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory line</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/three-page.css">
+<style>
+.banner.story{background:rgba(16,22,34,.92);border-color:#93a4bb;animation:none;max-width:min(520px,calc(100% - 24px));font-weight:500;line-height:1.45}
+.banner.story.warn{border-color:#e3b341}.banner.story.bad{border-color:#ff5a6e}
+.banner.story b{display:block;margin-bottom:2px}
+.cams{display:flex;flex-wrap:wrap;gap:6px}
+#info{top:auto;bottom:46px}
+#ewma{height:200px}
+</style>
+</head>
+<body>
+<nav id="top" class="top"></nav>
+<div class="page wide">
+  <h1>Factory line: 2,976 cells, replayed</h1>
+  <p class="lede">The simulated production run, replayed in order. The coated web scrolls through the coater, calender and slitter, coloured by its real roll map. Watch the A-003 coating dip come through as a blue band. Weld station lights follow each station's EWMA control chart, so you can see W-3 turn amber, then red, about 500 cells before its first failure. Click any cell to inspect it.</p>
+
+  <div class="stage">
+    <div id="view" class="view" style="height:min(72vh,680px)"></div>
+    <div id="labels"></div>
+    <div class="hud" id="hud"></div>
+    <div class="banner story" id="story" hidden></div>
+    <div class="side3d" id="info" hidden></div>
+    <div class="busy" id="busy">Loading production data…</div>
+    <div class="legend3d">
+      <span><i class="sw" style="background:#9aa3ae"></i>not yet tested</span>
+      <span><i class="sw" style="background:#3fb27f"></i>pass</span>
+      <span><i class="sw" style="background:#e3b341"></i>pass, model flags plating risk</span>
+      <span><i class="sw" style="background:#4d8fe0"></i>fail capacity</span>
+      <span><i class="sw" style="background:#ff5a6e"></i>fail resistance</span>
+      <span><i class="sw" style="background:#b07cff"></i>CT reject</span>
+      <span><i style="background:linear-gradient(90deg,#2b4c7e,#8fb1d9,#f0d9b5,#c8102e)"></i>web: thin → heavy coating</span>
+    </div>
+  </div>
+
+  <div class="bar3d">
+    <div class="ctlrow play">
+      <button id="play" aria-label="Play">▶</button>
+      <input type="range" id="scrub" min="0" max="2976" value="0" aria-label="Production position">
+      <select id="speed" aria-label="Replay speed"><option value="1">1×</option><option value="3">3×</option><option value="10" selected>10×</option><option value="30">30×</option></select>
+    </div>
+    <div class="ctlrow" style="margin-top:10px;align-items:center">
+      <span class="chips" id="jumps" style="margin:0"></span>
+      <label class="chk" style="display:flex;flex-direction:row;align-items:center;gap:8px;min-width:0"><input type="checkbox" id="pauseEv" checked style="width:18px;height:18px;accent-color:var(--cu)"> Pause at story points</label>
+    </div>
+    <div class="cams" style="margin-top:8px" id="cams"></div>
+  </div>
+
+  <div class="tri">
+    <section class="panel" style="grid-column:1/-1">
+      <h3>Weld-station control chart (EWMA of calibrated resistance residuals)</h3>
+      <svg id="ewma" class="chart"></svg>
+      <p class="note">The same chart as the Factory page (y-axis clipped at 0.6 mΩ so the limit crossing is visible), with a cursor at the replay position. The station lights in 3-D use these values: green below 60 % of the limit, amber above it, red once a station alarms.</p>
+    </section>
+  </div>
+
+  <section class="panel honest">
+    <h3>What is real here and what is drawn</h3>
+    <ul>
+      <li><b>Real (from the simulated run):</b> the order of the cells and each one's roll, lane, position, weld station, CT and end-of-line result, plus the model's plating flag and each station's EWMA. The web colours come from the roll maps.</li>
+      <li><b>Compressed:</b> time. Coating happens days before winding, and formation takes days. Here they happen together so the cause and its symptom are on screen at the same moment.</li>
+      <li><b>Drawn:</b> the machines, the conveyor routing and the bins. The real line layout is invented.</li>
+    </ul>
+  </section>
+</div>
+
+<script src="/static/common.js"></script>
+<script type="importmap">{"imports":{"three":"/static/vendor/three.module.js","three/addons/":"/static/vendor/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { makeStage, labelLayer } from '/static/three-common.js';
+
+nav('/line');
+const { scene, camera, controls, onFrame, renderer } = makeStage($('#view'), { pos: [-4, 42, 66], target: [-5, 0, 2], fov: 45 });
+const labels = labelLayer($('#labels'), camera, $('#view'));
+const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.3, ...o });
+const add = (m, x, y, z) => { m.position.set(x, y, z); scene.add(m); return m };
+
+// ---------- floor ----------
+add(new THREE.Mesh(new THREE.PlaneGeometry(200, 80), std(0x15181e, { roughness: 0.95, metalness: 0 })), -10, 0, 0).rotation.x = -Math.PI / 2;
+const grid = new THREE.GridHelper(200, 100, 0x2a2e36, 0x1d2128); grid.position.set(-10, 0.01, 0); scene.add(grid);
+
+// ---------- coating section ----------
+const WEB_W = 5.5, WEB_Y = 3, WIN = 30, X_UN = -52, X_SLIT = -29.8, X_WIND = -16, LANE_LEN = 10, WEB_LEN = 20;
+const WL = LANE_LEN * WIN / WEB_LEN;                 // metres of roll on the lanes between slitter and winder
+const spool = add(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 5.8, 48), std(0x2e3138, { metalness: 0.4 })), X_UN, WEB_Y, 0); spool.rotation.x = Math.PI / 2;
+const spoolCap = add(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 6.4, 24), std(0xc8743f, { metalness: 0.8, roughness: 0.3 })), X_UN, WEB_Y, 0); spoolCap.rotation.x = Math.PI / 2;
+const web = add(new THREE.Mesh(new THREE.PlaneGeometry(WEB_LEN, WEB_W), new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide })), -40, WEB_Y, 0); web.rotation.x = -Math.PI / 2;
+add(new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.4, 6.4), std(0x6f7784, { metalness: 0.7 })), -47.5, WEB_Y + 0.9, 0);
+const oven = add(new THREE.Mesh(new THREE.BoxGeometry(10, 3.2, 7.2), new THREE.MeshStandardMaterial({ color: 0x2a1c14, transparent: true, opacity: 0.45, roughness: 0.4, depthWrite: false })), -40, WEB_Y + 0.6, 0);
+for (let i = 0; i < 4; i++) add(new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.15, 6.6), new THREE.MeshBasicMaterial({ color: 0xff8a3d })), -43.6 + i * 2.4, WEB_Y + 2.05, 0);
+const cal = [1, -1].map(s => { const c = add(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 6.6, 40), std(0xb8c0cc, { metalness: 0.9, roughness: 0.2 })), -32.3, WEB_Y + s * 1.25, 0); c.rotation.x = Math.PI / 2; return c });
+for (let k = 0; k <= 8; k++) { const zmm = 15 + 65 * k; const b = add(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.04, 32), std(0xdfe5ec, { metalness: 1, roughness: 0.15 })), X_SLIT, WEB_Y + 0.3, -(zmm - 275) / 100); b.rotation.x = Math.PI / 2 }
+const laneZ = l => -((15 + 65 * (l - 0.5)) - 275) / 100 * 1.18;
+const lanes = [];
+for (let l = 1; l <= 8; l++) {
+  const g = new THREE.PlaneGeometry(LANE_LEN, 0.6), uv = g.attributes.uv, v0 = (15 + 65 * (l - 1)) / 550, v1 = (15 + 65 * l) / 550;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, v0 + uv.getY(i) * (v1 - v0));
+  const m = add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide })), X_SLIT + 0.5 + LANE_LEN / 2, WEB_Y, laneZ(l)); m.rotation.x = -Math.PI / 2; lanes.push(m);
+}
+const WZ = [2.6, -2.6];   // WND-1 takes lanes 1-4, WND-2 lanes 5-8
+const winders = WZ.map(z => { const d = add(new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 3.4, 40), std(0x3b4250, { metalness: 0.6 })), X_WIND, 2.6, z); d.rotation.x = Math.PI / 2; return d });
+
+// ---------- assembly + test section ----------
+const BELT_Y = 1.0, CELL_Y = BELT_Y + 0.62;
+function belt(a, b, w = 1.5) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+  const m = add(new THREE.Mesh(new THREE.BoxGeometry(L + w * 0.5, 0.3, w), std(0x2b2f38, { roughness: 0.8 })), (a[0] + b[0]) / 2, BELT_Y - 0.15, (a[1] + b[1]) / 2);
+  m.rotation.y = -Math.atan2(dz, dx);
+}
+const SZ = [-7.5, -2.5, 2.5, 7.5], BZ = [-7.5, -2.5, 2.5, 7.5];   // weld stations, final bins
+const stations = SZ.map((z, i) => {
+  add(new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.9, 3.2), std(0x3a404c)), 0, 0.45, z);
+  const post = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.6, 0.4), std(0x6f7784)), -1.3, 1.8, z - 1.2);
+  const arm = add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 0.3), std(0xe08a52, { metalness: 0.4 })), -0.5, 3.4, z - 1.2);
+  const head = add(new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.35), std(0xb8c0cc, { metalness: 0.8 })), 0.3, 2.8, z - 1.2);
+  const lamp = add(new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), new THREE.MeshStandardMaterial({ color: 0x6cc79a, emissive: 0x6cc79a, emissiveIntensity: 1.2 })), -1.3, 4.0, z - 1.2);
+  const glow = new THREE.PointLight(0x6cc79a, 0, 9); glow.position.set(0, 3, z); scene.add(glow);
+  return { lamp, glow, head, z };
+});
+const ct = add(new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.5, 18, 48), std(0xdfe3e8, { metalness: 0.3, roughness: 0.4 })), 12, 1.6, 0); ct.rotation.y = Math.PI / 2;
+const ctIn = add(new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.12, 8, 48), new THREE.MeshBasicMaterial({ color: 0x8fb1ff })), 12, 1.6, 0); ctIn.rotation.y = Math.PI / 2;
+add(new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.4, 3.6), new THREE.MeshStandardMaterial({ color: 0x1a2436, transparent: true, opacity: 0.5, depthWrite: false })), 23.5, 1.7, 0);
+for (let i = 0; i < 7; i++) add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 3.4), new THREE.MeshBasicMaterial({ color: 0x4d8fe0 })), 19.3 + i * 1.4, 3.3, 0);
+add(new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.2, 3.2), std(0x30363f)), 31.5, 1.6, 0);
+const screen = add(new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.2), new THREE.MeshBasicMaterial({ color: 0x3fb27f })), 31.5, 2.3, 1.62);
+// bins
+const BIN_COLORS = [0x3fb27f, 0xe3b341, 0x4d8fe0, 0xff5a6e];
+const bins = BZ.map((z, i) => {
+  add(new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.2, 3.4), std(0x2b2f38)), 41.5, 0.1, z);
+  const fill = add(new THREE.Mesh(new THREE.BoxGeometry(3, 1, 3), std(BIN_COLORS[i], { roughness: 0.5, metalness: 0.1, transparent: true, opacity: 0.85 })), 41.5, 0.2, z);
+  fill.scale.y = 0.001; return fill;
+});
+add(new THREE.Mesh(new THREE.BoxGeometry(3, 0.2, 3), std(0x2b2f38)), 15, 0.1, 6.5);
+const ctBin = add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 1, 2.6), std(0xb07cff, { transparent: true, opacity: 0.85 })), 15, 0.2, 6.5); ctBin.scale.y = 0.001;
+
+// conveyors along every route
+WZ.forEach(z => belt([X_WIND + 1.5, z], [-12, 0]));
+belt([-12, 0], [-5.5, 0]);
+SZ.forEach(z => { belt([-5.5, 0], [-2.5, z], 1.2); belt([-2.5, z], [2.5, z], 1.2); belt([2.5, z], [5.5, 0], 1.2) });
+belt([5.5, 0], [35, 0]); belt([14.5, 0], [15, 5.5], 1.2);
+BZ.forEach(z => { belt([35, 0], [38.5, z], 1.2); belt([38.5, z], [41.5, z], 1.2) });
+
+// ---------- cell paths ----------
+// waypoints [x, z, weight]; weight stretches time on a segment (formation is slow)
+const pathCache = {};
+function pathFor(lane, st, res, flag) {
+  const key = `${lane <= 4 ? 0 : 1}|${st}|${res}|${flag}`; if (pathCache[key]) return pathCache[key];
+  const wz = WZ[lane <= 4 ? 0 : 1], zs = SZ[st];
+  const p = [[X_WIND + 1.5, wz, 1], [-12, 0, 1], [-5.5, 0, 1], [-2.5, zs, 1], [2.5, zs, 1.8], [5.5, 0, 1], [10, 0, 1], [14.5, 0, 1]];
+  let eol = -1;
+  if (res === 3) p.push([15, 5.5, 1]);
+  else { p.push([18.5, 0, 1], [28.5, 0, 4], [31.5, 0, 1.5]); eol = p.length - 1; const bz = res === 0 ? BZ[flag ? 1 : 0] : res === 1 ? BZ[2] : BZ[3]; p.push([35, 0, 1], [38.5, bz, 1], [41.5, bz, 1]) }
+  const seg = [0]; for (let i = 1; i < p.length; i++) seg.push(seg[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]) * p[i][2]);
+  const tot = seg[seg.length - 1];
+  return (pathCache[key] = { p, cum: seg.map(s => s / tot), reveal: res === 3 ? seg[7] / tot : seg[eol] / tot });
+}
+function posOn(P, u, out) {
+  let i = 1; while (i < P.cum.length - 1 && P.cum[i] < u) i++;
+  const a = P.p[i - 1], b = P.p[i], w = (u - P.cum[i - 1]) / (P.cum[i] - P.cum[i - 1] || 1);
+  out[0] = a[0] + (b[0] - a[0]) * w; out[1] = a[1] + (b[1] - a[1]) * w;
+}
+
+// ---------- data ----------
+const RATE = 4, T = 12;   // cells per sim-second, sim-seconds from winder to bin
+let ready = false, D = null, tex = {}, prefix = null, lastE = null, cellsMesh = null, slotSeq = new Int32Array(2000);
+const COL = { grey: new THREE.Color(0x9aa3ae), pass: new THREE.Color(0x3fb27f), flag: new THREE.Color(0xe3b341), cap: new THREE.Color(0x4d8fe0), dcir: new THREE.Color(0xff5a6e), ct: new THREE.Color(0xb07cff) };
+const catOf = i => D.result[i] === 3 ? 'ct' : D.result[i] === 1 ? 'cap' : D.result[i] === 2 ? 'dcir' : D.flag[i] ? 'flag' : 'pass';
+
+async function init() {
+  D = await api('/api/line');
+  $('#scrub').max = D.n;
+  // roll textures, one pair (web, lanes) per roll
+  for (const r of Object.keys(D.events.roll_start)) {
+    const m = await api(`/api/rollmap/${encodeURIComponent(r)}?field=loading_ratio&step=2`), nx = m.x_m.length, ny = m.y_mm.length, data = new Uint8Array(nx * ny * 4);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const c = ramp((m.values[i][j] - 0.92) / 0.16).match(/\d+/g), k = (j * nx + i) * 4; data[k] = +c[0]; data[k + 1] = +c[1]; data[k + 2] = +c[2]; data[k + 3] = 255 }
+    const t = new THREE.DataTexture(data, nx, ny); t.magFilter = t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
+    tex[r] = { web: t, lane: t.clone(), len: m.x_m[nx - 1] }; tex[r].lane.needsUpdate = true;
+  }
+  // prefix counts per category, last EWMA per station
+  prefix = {}; for (const k of ['pass', 'flag', 'cap', 'dcir', 'ct']) prefix[k] = new Int32Array(D.n + 1);
+  for (let i = 0; i < D.n; i++) { const c = catOf(i); for (const k in prefix) prefix[k][i + 1] = prefix[k][i] + (k === c ? 1 : 0) }
+  lastE = D.stations.map(() => new Float32Array(D.n));
+  const cur = [0, 0, 0, 0];
+  for (let i = 0; i < D.n; i++) { if (D.ewma[i] !== null) cur[D.station[i]] = D.ewma[i]; for (let s = 0; s < 4; s++) lastE[s][i] = cur[s] }
+  cellsMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.42, 0.42, 1.15, 20), std(0xffffff, { metalness: 0.45, roughness: 0.35 }), 2000);
+  cellsMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cellsMesh.count = 0; cellsMesh.frustumCulled = false; scene.add(cellsMesh);
+  for (let i = 0; i < 2000; i++) cellsMesh.setColorAt(i, COL.grey);
+  buildEvents(); staticLabels(); ewmaChart(); ready = true; $('#busy').hidden = true; setPlay(true);
+}
+
+// ---------- story points ----------
+let events = [];
+function buildEvents() {
+  const E = D.events, revealLag = Math.ceil(RATE * T * 0.86), w3 = E.alarm['W-3'];
+  // the dip (118 m) enters the visible web when the winder is WL + WIN metres behind it
+  E.dip_visible = D.roll.findIndex((r, i) => r === 'A-003' && D.meter[i] >= 118 - WL - WIN);
+  events = [
+    [E.golden_end, 'Calibration window closes', `The first ${E.golden_end} cells (30 %) taught the discrepancy model the line's normal behaviour, including the −6.5 % formation loss. From here on, residuals are watched for drift.`, ''],
+    [E.roll_start['A-002'], 'Roll A-002 starts', 'A new anode roll goes on the unwinder. Every cell from here links to it in the graph.', '', true],
+    [E.roll_start['A-003'], 'Roll A-003 starts', 'The third roll. Weld station W-3 has been drifting for a while, quietly, inside spec.', '', true],
+    w3 != null && [w3, `W-3 alarms at cell #${w3}`, `Its EWMA of calibrated resistance residuals crossed the 3σ limit. No cell has failed a test yet: this is the early warning.`, 'warn'],
+    [E.dip_visible, 'The A-003 coating dip comes off the unwinder', `A 6 % thin band (118–127 m) across the whole web. Watch the blue band travel through the oven, calender and slitter. It reaches the winders about ${E.dip_start - E.dip_visible} cells from now.`, 'warn'],
+    [E.dip_start, 'The dip reaches the winders', 'Every lane winds thin anode for the next ~45 cells. They will test low on capacity.', 'warn', true],
+    [E.first_fail_dcir + revealLag, `First resistance failure: cell #${E.first_fail_dcir}`, `Fails the 32 mΩ limit at end-of-line test, ${w3 != null ? E.first_fail_dcir - w3 + ' cells after W-3 alarmed' : ''}. All 197 resistance failures will come from W-3.`, 'bad'],
+    [E.first_fail_capacity + revealLag, `First capacity failure: cell #${E.first_fail_capacity}`, 'Below 4.65 Ah. It came from the dip band. A by-roll report now blames A-003 for both failure types: the confounder.', 'bad'],
+    [D.n + RATE * T, 'Production complete', `${D.n.toLocaleString()} cells. Split the failures by station and roll position to separate the two causes.`, ''],
+  ].filter(Boolean).map(([seq, title, text, cls, quiet]) => ({ seq, title, text, cls, quiet }));
+}
+function showStory(e) { const s = $('#story'); s.className = 'banner story ' + e.cls; s.innerHTML = `<b>${esc(e.title)}</b>${esc(e.text)}`; s.hidden = false; storyT = 9 }
+let storyT = 0;
+
+// ---------- labels ----------
+function staticLabels() {
+  const L = [['Unwinder (anode roll)', [X_UN, 7, 0]], ['Slot-die coater', [-47.5, 6.5, 3.5]], ['Drying oven', [-40, 6.4, 0]], ['Calender', [-32.3, 6.4, 0]], ['Slitter: 8 lanes', [X_SLIT, 5.6, -4]],
+    ['Winder WND-1 (lanes 1–4)', [X_WIND, 5.4, 5.2]], ['Winder WND-2 (lanes 5–8)', [X_WIND, 5.4, -5.4]], ['X-ray CT', [12, 5, 0]], ['CT rejects', [15, 2.6, 8.4]], ['Formation + aging (days, compressed)', [23.5, 5, 0]], ['End-of-line test', [31.5, 5, 0]]];
+  stLabels = D.stations.map((s, i) => [s, [0, 6, SZ[i] - 1.2]]);
+  binLabels = ['Pass', 'Pass · model flag', 'Fail capacity', 'Fail resistance'].map((t, i) => [t, [44.5, 1.5, BZ[i]]]);
+  labels.set(L.concat(stLabels, binLabels));
+  fixedCount = L.length;
+}
+let stLabels = [], binLabels = [], fixedCount = 0;
+
+// ---------- replay ----------
+let sim = 0, playing = false, prevHead = -1, spin = 0;
+const tmp = [0, 0], O = new THREE.Object3D(), pal = { ok: new THREE.Color(0x6cc79a), warn: new THREE.Color(0xe3b341), bad: new THREE.Color(0xff5a6e) };
+onFrame(dt => {
+  if (!ready) { labels.update(); return }
+  const speed = +$('#speed').value;
+  if (playing) sim += dt * speed;
+  sim = Math.min(sim, D.n / RATE + T + 0.5);
+  const head = Math.min(D.n - 1, Math.floor(sim * RATE));
+  // story points crossed going forward
+  if (playing && prevHead >= 0) for (const e of events) if (e.seq > prevHead && e.seq <= Math.floor(sim * RATE)) { showStory(e); if ($('#pauseEv').checked && !e.quiet) { playing = false; setPlay(false) } }
+  prevHead = Math.floor(sim * RATE);
+  if (storyT > 0 && playing) { storyT -= dt; if (storyT <= 0) $('#story').hidden = true }
+
+  // web + machines
+  const roll = D.roll[head], m = D.meter[head], tx = tex[roll], rlen = tx.len;
+  if (web.material.map !== tx.web) { web.material.map = tx.web; web.material.needsUpdate = true; lanes.forEach(l => { l.material.map = tx.lane; l.material.needsUpdate = true }) }
+  tx.web.repeat.set(-WIN / rlen, 1); tx.web.offset.set((m + WL + WIN) / rlen, 0);
+  tx.lane.repeat.set(-WL / rlen, 1); tx.lane.offset.set((m + WL) / rlen, 0);
+  const remain = Math.max(0, 1 - (m + WL + WIN) / rlen); spool.scale.set(0.6 + 2.2 * remain, 1, 0.6 + 2.2 * remain);
+  if (playing) { spin += dt * speed; spool.rotation.y = spin * 0.4; cal[0].rotation.y = spin * 1.5; cal[1].rotation.y = -spin * 1.5; winders.forEach(w => w.rotation.y = spin * 3); ctIn.rotation.x = spin * 2 }
+  // stations
+  stations.forEach((s, i) => {
+    const e = lastE[i][head], st = e >= D.limit ? 'bad' : e >= 0.6 * D.limit ? 'warn' : 'ok';
+    s.lamp.material.color.copy(pal[st]); s.lamp.material.emissive.copy(pal[st]); s.glow.color.copy(pal[st]); s.glow.intensity = st === 'ok' ? 0 : st === 'warn' ? 25 : 60 + 30 * Math.sin(performance.now() / 180);
+    s.head.position.y = 2.8 - (playing ? 0.35 * Math.abs(Math.sin(spin * 6 + i)) : 0);
+    stLabels[i][0] = `${D.stations[i]} · EWMA ${e >= 0 ? '+' : ''}${e.toFixed(3)} mΩ`; stLabels[i][2] = st === 'ok' ? 'ok' : st;
+  });
+  // cells in flight
+  const lo = Math.max(0, Math.ceil((sim - T) * RATE)), hi = Math.min(D.n - 1, Math.floor(sim * RATE));
+  let n = 0;
+  for (let i = lo; i <= hi && n < 2000; i++) {
+    const u = (sim - i / RATE) / T; if (u < 0 || u > 1) continue;
+    const P = pathFor(D.lane[i], D.station[i], D.result[i], D.flag[i]); posOn(P, u, tmp);
+    O.position.set(tmp[0], CELL_Y, tmp[1]); O.updateMatrix(); cellsMesh.setMatrixAt(n, O.matrix);
+    cellsMesh.setColorAt(n, u >= P.reveal ? COL[catOf(i)] : COL.grey); slotSeq[n] = i; n++;
+  }
+  cellsMesh.count = n; cellsMesh.instanceMatrix.needsUpdate = true; if (cellsMesh.instanceColor) cellsMesh.instanceColor.needsUpdate = true;
+  // bins
+  const done = Math.max(0, Math.min(D.n, Math.floor((sim - T) * RATE) + 1));
+  const cnt = k => prefix[k][done];
+  [cnt('pass'), cnt('flag'), cnt('cap'), cnt('dcir')].forEach((c, i) => { bins[i].scale.y = Math.max(0.001, c / [900, 150, 15, 80][i]); bins[i].position.y = 0.2 + bins[i].scale.y / 2 });
+  ctBin.scale.y = Math.max(0.001, cnt('ct') / 20); ctBin.position.y = 0.2 + ctBin.scale.y / 2;
+  ['Pass', 'Pass · model flag', 'Fail capacity', 'Fail resistance'].forEach((t, i) => { binLabels[i][0] = `${t}: ${[cnt('pass'), cnt('flag'), cnt('cap'), cnt('dcir')][i]}` });
+  // last EOL result on the tester screen
+  const tested = Math.max(0, Math.floor((sim - T * 0.86) * RATE)); if (tested < D.n && D.result[tested] !== 3) screen.material.color.copy(COL[catOf(tested)]);
+  hud(head, roll, m, done, cnt);
+  if (!scrubbing) $('#scrub').value = Math.min(D.n, Math.floor(sim * RATE));
+  updateCursor(Math.min(D.n - 1, Math.floor(sim * RATE)));
+  refreshLabels(); labels.update();
+});
+let labelTick = 0;
+function refreshLabels() {
+  if ((labelTick = (labelTick + 1) % 10)) return;   // text changes a few times a second is plenty
+  const kids = $('#labels').children;
+  stLabels.forEach(([t, , cls], i) => { const d = kids[fixedCount + i]; if (d) { d.textContent = t; d.className = 'lab3d ' + (cls || '') } });
+  binLabels.forEach(([t], i) => { const d = kids[fixedCount + stLabels.length + i]; if (d) d.textContent = t });
+}
+function hud(head, roll, m, done, cnt) {
+  $('#hud').innerHTML = `<div><small>cell being wound</small><b>#${(Math.min(head + 1, D.n)).toLocaleString()} / ${D.n.toLocaleString()}</b></div>
+    <div><small>anode roll · position</small><b>${esc(roll)} · ${m.toFixed(1)} m</b></div>
+    <div><small>tested</small><b>${done.toLocaleString()}</b></div>
+    <div class="${cnt('cap') + cnt('dcir') > 0 ? 'neg' : ''}"><small>failed</small><b>${(cnt('cap') + cnt('dcir')).toLocaleString()}</b></div>
+    <div class="${cnt('flag') > 0 ? 'warn' : ''}"><small>model flags</small><b>${cnt('flag')}</b></div>`;
+}
+
+// ---------- EWMA chart ----------
+let ax = null;
+async function ewmaChart() {
+  const s = await api('/api/stations'), cols = ['#8fb1d9', '#a3a7b0', '#ff5a6e', '#6cc79a'];
+  const series = Object.entries(s.series).map(([k, v], i) => ({ x: v.seq, y: v.ewma, color: cols[i], width: k === 'W-3' ? 2.5 : 1.5, label: k }));
+  ax = lineChart($('#ewma'), series, { height: 200, xmin: 0, xmax: s.n, ymin: -0.15, ymax: 0.6, xlabel: 'cell # in production order', ylabel: 'mΩ', hlines: [{ y: s.limit, color: css('--bad'), label: '3σ limit', left: true }],
+    bands: [{ x0: 0, x1: s.golden_cells, color: 'rgba(143,177,217,.25)' }] });
+  $('#ewma').insertAdjacentHTML('beforeend', `<line id="ecur" y1="14" y2="166" stroke="currentColor" stroke-width="1.5" stroke-opacity=".7"/>`);
+}
+function updateCursor(seq) { const l = document.getElementById('ecur'); if (l && ax) { const x = ax.X(seq); l.setAttribute('x1', x); l.setAttribute('x2', x) } }
+
+// ---------- picking ----------
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
+renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY] });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || !cellsMesh) return;
+  const r = renderer.domElement.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera); cellsMesh.computeBoundingSphere(); const hit = ray.intersectObject(cellsMesh)[0];
+  if (!hit) { $('#info').hidden = true; return }
+  const i = slotSeq[hit.instanceId], P = pathFor(D.lane[i], D.station[i], D.result[i], D.flag[i]), u = (sim - i / RATE) / T, known = u >= P.reveal;
+  const res = known ? D.result_codes[D.result[i]].replace('_', ' ').toLowerCase() : 'not tested yet';
+  $('#info').innerHTML = `<h3>${esc(D.serial[i])}</h3><table>
+    <tr><td>Cell #</td><td>${i}</td></tr><tr><td>Roll · lane</td><td>${esc(D.roll[i])} · ${D.lane[i]}</td></tr>
+    <tr><td>Position on roll</td><td>${D.meter[i].toFixed(2)} m</td></tr><tr><td>Weld station</td><td>${esc(D.stations[D.station[i]])}</td></tr>
+    <tr><td>Result</td><td>${esc(res)}</td></tr>${known && D.flag[i] ? '<tr><td>Model</td><td style="color:#ffd77a">plating risk flag</td></tr>' : ''}</table>
+    <p style="margin:8px 0 0"><a href="/xray?serial=${encodeURIComponent(D.serial[i])}">Open in Cell X-ray →</a> · <a href="/trace?serial=${encodeURIComponent(D.serial[i])}">Trace →</a></p>`;
+  $('#info').hidden = false;
+});
+
+// ---------- controls ----------
+function setPlay(p) { playing = p; $('#play').textContent = p ? '❚❚' : '▶'; $('#play').setAttribute('aria-label', p ? 'Pause' : 'Play'); if (p) $('#story').hidden = storyT <= 0 }
+$('#play').onclick = () => { if (!ready) return; if (sim * RATE >= D.n + RATE * T) { sim = 0; prevHead = -1 } setPlay(!playing) };
+let scrubbing = false;
+$('#scrub').oninput = () => { scrubbing = true; sim = +$('#scrub').value / RATE; prevHead = Math.floor(sim * RATE) };
+$('#scrub').onchange = () => { scrubbing = false };
+const jump = (seq) => { sim = Math.max(0, seq / RATE - 2); prevHead = Math.floor(sim * RATE); $('#story').hidden = true; setPlay(true) };
+$('#jumps').innerHTML = ['Start', 'W-3 starts drifting', 'Just before the W-3 alarm', 'The coating dip'].map((t, i) => `<button class="chip" data-i="${i}">${t}</button>`).join('');
+$('#jumps').onclick = e => { const b = e.target.closest('button'); if (!b || !ready) return; const E = D.events; jump([0, E.golden_end + 150, (E.alarm['W-3'] ?? 1500) - 60, E.dip_visible - 30][+b.dataset.i]) };
+const CAMS = { 'Whole line': [[-4, 42, 66], [-5, 0, 2]], 'Coating and slitting': [[-38, 16, 22], [-36, 2, 0]], 'Weld stations': [[-4, 13, 19], [0, 1.5, 0]], 'Test and sort': [[26, 16, 22], [32, 1, 0]] };
+$('#cams').innerHTML = Object.keys(CAMS).map(k => `<button class="chip" data-k="${k}">${k}</button>`).join('');
+let fly = null; controls.addEventListener('start', () => { fly = null });
+$('#cams').onclick = e => { const b = e.target.closest('button'); if (b) { const [p, t] = CAMS[b.dataset.k]; fly = { p: new THREE.Vector3(...p), t: new THREE.Vector3(...t) } } };
+onFrame(dt => { if (fly) { const a = 1 - Math.exp(-dt * 4); camera.position.lerp(fly.p, a); controls.target.lerp(fly.t, a); if (camera.position.distanceTo(fly.p) < 0.05) fly = null } });
+init().catch(e => { $('#busy').textContent = 'Could not load: ' + e.message });
+</script>
+</body>
+</html>

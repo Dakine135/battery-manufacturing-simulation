@@ -5,6 +5,9 @@ Pages:   /            overview (docs/overview/index.html)
          /designer    Cell Designer: surrogate vs physics, with uncertainty
          /factory     Factory: roll maps, cell results, weld-station control chart
          /trace       Trace: one cell through the graph, with the Cypher that did it
+         /inside      3-D: inside the electrode stack during a charge (live DFN fields)
+         /xray        3-D: one cell's jelly roll, coloured by its own coating map
+         /line        3-D: the factory line replaying production
 """
 from __future__ import annotations
 
@@ -45,7 +48,7 @@ def home():
     return RedirectResponse("/docs-site/overview/index.html")
 
 
-for _page in ("designer", "factory", "trace"):
+for _page in ("designer", "factory", "trace", "inside", "xray", "line"):
     app.add_api_route(f"/{_page}", (lambda p=_page: FileResponse(STATIC / f"{p}.html")), methods=["GET"], include_in_schema=False)
 
 
@@ -136,6 +139,23 @@ def physics(p: PhysicsIn):
     return r
 
 
+class FieldsIn(BaseModel):
+    loading_ratio: float = Field(1.0, ge=0.85, le=1.15)
+    porosity: float = Field(0.25, ge=0.17, le=0.32)
+    c_rate: float = Field(1.0, ge=0.2, le=3.0)
+    mode: str = Field("charge", pattern="^(charge|discharge)$")
+
+
+@app.post("/api/physics/fields")
+def physics_fields(p: FieldsIn):
+    from .physics import CellStructure, fields
+
+    try:
+        return fields(CellStructure(p.loading_ratio, p.porosity), p.c_rate, p.mode)
+    except Exception as e:  # solver failure at an extreme corner
+        raise HTTPException(422, f"Physics solve failed: {str(e)[:200]}")
+
+
 # ---- factory ------------------------------------------------------------------------------------
 @app.get("/api/summary")
 def summary():
@@ -175,6 +195,64 @@ def cell_list(roll_id: str | None = None):
     for k in ("loading_ratio", "porosity", "eol_capacity_ah", "eol_dcir_mohm", "pred_plating_margin_mv"):
         out[k] = out[k].round(4)
     return out.to_dict("records")
+
+
+@app.get("/api/cell/{serial}")
+def cell_detail(serial: str):
+    """One cell's record plus the patch of its anode roll map that became its strip (for the X-ray view)."""
+    c = cells()
+    row = c[c.serial == serial]
+    if row.empty:
+        raise HTTPException(404, "no such cell")
+    rec = json.loads(row.to_json(orient="records", date_format="iso"))[0]
+    m = roll_maps()
+    m = m[(m.roll_id == rec["anode_roll"])
+          & m.x_m.between(rec["meter_from"] - 0.5, rec["meter_to"] + 0.5)
+          & m.y_mm.between(rec["cross_from_mm"] - 5, rec["cross_to_mm"] + 5)]
+    piv = {f: m.pivot(index="x_m", columns="y_mm", values=f) for f in ("loading_ratio", "porosity")}
+    strip = dict(
+        x_m=piv["loading_ratio"].index.round(2).tolist(),
+        y_mm=piv["loading_ratio"].columns.round(1).tolist(),
+        loading_ratio=piv["loading_ratio"].to_numpy().round(5).tolist(),
+        porosity=piv["porosity"].to_numpy().round(5).tolist(),
+    )
+    return dict(cell=rec, strip=strip, lane_mm=fac.LANE_MM, lanes=fac.N_LANES, specs=dict(
+        capacity_ah=fac.SPEC_CAPACITY_MIN_AH, dcir_mohm=fac.SPEC_DCIR_MAX_MOHM, overhang_mm=fac.SPEC_OVERHANG_MIN_MM, plating_mv=fac.SPEC_PLATING_MIN_MV))
+
+
+RESULT_CODES = ["PASS", "FAIL_CAPACITY", "FAIL_DCIR", "REJECT_CT"]
+STATIONS = ["W-1", "W-2", "W-3", "W-4"]
+
+
+@app.get("/api/line")
+def line():
+    """Every cell in production order, compact, for the 3-D line replay."""
+    c = cells().sort_values("seq")
+    cal = _json("calibration.json")
+    first = c.groupby("eol_result").seq.min()
+    a3 = c[c.anode_roll == "A-003"]
+    return dict(
+        n=len(c),
+        serial=c.serial.tolist(),
+        roll=c.anode_roll.tolist(),
+        lane=c.lane.astype(int).tolist(),
+        meter=c.meter_from.round(2).tolist(),
+        station=c.weld_station.map(STATIONS.index).tolist(),
+        result=c.eol_result.map(RESULT_CODES.index).tolist(),
+        flag=c.plating_risk.astype(int).tolist(),
+        ewma=c.dcir_ewma.round(4).tolist(),
+        result_codes=RESULT_CODES,
+        stations=STATIONS,
+        limit=cal.get("dcir_ewma_limit_mohm"),
+        events=dict(
+            golden_end=cal.get("golden_window_cells"),
+            alarm={k: v["seq"] for k, v in cal.get("dcir_alarms", {}).items() if v},
+            first_fail_dcir=int(first.get("FAIL_DCIR", -1)),
+            first_fail_capacity=int(first.get("FAIL_CAPACITY", -1)),
+            dip_start=int(a3[a3.meter_from >= 116].seq.min()) if len(a3) else -1,
+            roll_start={r: int(g.seq.min()) for r, g in c.groupby("anode_roll")},
+        ),
+    )
 
 
 @app.get("/api/stations")

@@ -124,6 +124,53 @@ def run_eol_test(s: CellStructure, fc_c_rate: float = FACTORY_FC_C_RATE, curves:
     return out
 
 
+def fields(s: CellStructure, c_rate: float = FACTORY_FC_C_RATE, mode: str = "charge", frames: int = 90) -> dict:
+    """Spatial fields through the electrode stack over one charge or discharge, for the 3D view.
+
+    Returns positions (um) along the stack and, per time frame, the particle stoichiometry by depth
+    and radius, electrolyte concentration, reaction current and the local anode plating margin.
+    """
+    pv = parameter_values(s)
+    if mode == "charge":
+        minutes = 0.7 * 60.0 / c_rate
+        step, soc0 = f"Charge at {c_rate:.3f}C for {minutes:.2f} minutes or until 4.2 V", 0.1
+    else:
+        step, soc0 = f"Discharge at {c_rate:.3f}C until 2.5 V", 1.0
+    sim = _sim(pv, [step], "10 seconds")
+    sol = sim.solve(initial_soc=soc0)
+    t = sol["Time [s]"].entries
+    idx = np.unique(np.linspace(0, len(t) - 1, min(frames, len(t))).round().astype(int))
+    um = lambda dom: (sim.mesh[dom].nodes * 1e6).round(2).tolist()
+    g = lambda name, d=4: np.round(sol[name].entries[..., idx], d)
+    sto_n, sto_p = g("Negative particle stoichiometry"), g("Positive particle stoichiometry")  # (r, x, t)
+    return dict(
+        mode=mode,
+        c_rate=c_rate,
+        x_n=um("negative electrode"),
+        x_s=um("separator"),
+        x_p=um("positive electrode"),
+        L_n=pv["Negative electrode thickness [m]"] * 1e6,
+        L_s=pv["Separator thickness [m]"] * 1e6,
+        L_p=pv["Positive electrode thickness [m]"] * 1e6,
+        R_n=pv["Negative particle radius [m]"] * 1e6,
+        R_p=pv["Positive particle radius [m]"] * 1e6,
+        porosity_n=s.porosity,
+        porosity_p=pv["Positive electrode porosity"],
+        t_min=(t[idx] / 60).round(3).tolist(),
+        voltage=g("Voltage [V]").tolist(),
+        temp_c=g("Volume-averaged cell temperature [C]", 3).tolist(),
+        # time-major arrays: [frame][x] and [frame][x][r]
+        sto_n_surf=g("Negative particle surface stoichiometry").T.tolist(),
+        sto_p_surf=g("Positive particle surface stoichiometry").T.tolist(),
+        sto_n_r=np.transpose(sto_n, (2, 1, 0)).tolist(),
+        sto_p_r=np.transpose(sto_p, (2, 1, 0)).tolist(),
+        ce=(g("Electrolyte concentration [mol.m-3]", 1)).T.tolist(),
+        j_n=g("Negative electrode interfacial current density [A.m-2]", 3).T.tolist(),
+        j_p=g("Positive electrode interfacial current density [A.m-2]", 3).T.tolist(),
+        margin_n_mv=(g("Negative electrode surface potential difference [V]", 5) * 1e3).round(2).T.tolist(),
+    )
+
+
 def run_dict(loading_ratio: float, porosity: float, contact_mohm: float = 0.0, fc_c_rate: float = FACTORY_FC_C_RATE) -> dict:
     """Picklable entry point for multiprocessing. A failed solve returns NaNs instead of raising."""
     s = CellStructure(loading_ratio, porosity, contact_mohm)

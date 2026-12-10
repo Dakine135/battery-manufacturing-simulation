@@ -19,6 +19,19 @@ uv run uvicorn battery_thread.app:app --port 8000
 
 Then open http://localhost:8000.
 
+## The pages
+
+| Page | What it shows |
+|---|---|
+| **Cell Designer** `/designer` | Move the anode's loading and porosity; the surrogate answers in ~1 ms with an uncertainty band, and **Run physics** checks it against a real PyBaMM solve |
+| **Factory** `/factory` | Roll maps with failed cells overlaid, plating risk by lane, the weld-station EWMA control chart, calibration results |
+| **Trace** `/trace` | One cell through the Neo4j graph back to roll position, slurry batch and raw-material lots, with the Cypher that did it |
+| **Inside the cell** `/inside` | 3-D slice of the electrode stack animated from a live DFN solve: particles fill (graphite turns gold), salt piles up, and particles at the separator turn silver where plating becomes possible |
+| **Cell X-ray** `/xray` | 3-D jelly roll for any serial, coloured by the exact patch of roll map its anode was cut from; unwind it into the flat 1.58 m strip |
+| **Factory line** `/line` | 3-D replay of all 2,976 cells: the coated web scrolls through coater, calender and slitter, weld-station lights follow the EWMA, and story points pause at the W-3 alarm and the coating dip. Click a cell to inspect it |
+
+The 3-D pages use Three.js (r187), vendored under `static/vendor/` so the app works offline.
+
 Run single steps with `uv run battery-thread factory|surrogate|calibrate|graph`. Restart the web app after regenerating data.
 
 Neo4j login: user `neo4j`, password `battery-thread-dev` (local only; set `NEO4J_PASSWORD` to change it for both Docker and the app).
@@ -32,6 +45,6 @@ Neo4j login: user `neo4j`, password `battery-thread-dev` (local only; set `NEO4J
 | `src/battery_thread/surrogate.py` | Latin-hypercube physics sweep and Gaussian-process surrogate with held-out error |
 | `src/battery_thread/calibrate.py` | Residuals, GP discrepancy model, EWMA weld-station monitoring, plating-risk virtual sensor |
 | `src/battery_thread/graph.py` | Neo4j loader and the named Cypher queries |
-| `src/battery_thread/app.py` + `static/` | Local web app: overview, Cell Designer, Factory, Trace |
+| `src/battery_thread/app.py` + `static/` | Local web app: overview, Cell Designer, Factory, Trace, and the three 3-D pages |
 | `docs/overview/index.html` | Technical overview with diagrams and glossary |
 | `data/` | Generated Parquet and JSON (git-ignored) |

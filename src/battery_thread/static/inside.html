@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside the cell</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/three-page.css">
+</head>
+<body>
+<nav id="top" class="top"></nav>
+<div class="page wide">
+  <h1>Inside the cell: one fast charge, 200 micrometres deep</h1>
+  <p class="lede">A slice through the electrode stack, animated from a real PyBaMM DFN solve. Lithium ions leave the cathode, cross the separator and fill the graphite. Graphite really does change colour as it fills (black → blue → red → gold). Where the anode's local potential drops below 0 mV, lithium could plate as metal; those particles grow a silver skin.</p>
+
+  <div class="stage" id="stage">
+    <div id="view" class="view"></div>
+    <div class="hud" id="hud"></div>
+    <div class="banner" id="banner" hidden>Lithium plating possible near the separator</div>
+    <div class="busy" id="busy" hidden>Solving the DFN model…</div>
+    <div id="labels"></div>
+    <div class="legend3d">
+      <span><i style="background:linear-gradient(90deg,#22252b,#2b3f7a,#8a1c2b,#d99a2b,#f2c84b)"></i>graphite: empty → full</span>
+      <span><i style="background:linear-gradient(90deg,#1c2a33,#2a7f86,#5fe0d0)"></i>NMC: empty → full</span>
+      <span><i style="background:linear-gradient(90deg,#2b4c7e,#8fb1d9,#f0d9b5,#c8102e)"></i>back wall: salt depleted → concentrated</span>
+      <span><i style="background:#cfd6df"></i>silver: plating possible</span>
+    </div>
+  </div>
+
+  <div class="bar3d">
+    <div class="chips" id="presets"></div>
+    <div class="ctlrow">
+      <label>Protocol <select id="mode"><option value="charge">Charge 10 → 80 %</option><option value="discharge">Discharge 100 % → empty</option></select></label>
+      <label>C-rate <span id="cv"></span><input type="range" id="crate" min="0.3" max="3" step="0.1" value="1.5"></label>
+      <label>Anode loading <span id="lv"></span><input type="range" id="load" min="0.9" max="1.12" step="0.005" value="1"></label>
+      <label>Anode porosity <span id="pv"></span><input type="range" id="poro" min="0.19" max="0.3" step="0.005" value="0.25"></label>
+      <button class="primary" id="run">Run physics</button>
+    </div>
+    <div class="ctlrow play">
+      <button id="play" aria-label="Pause">❚❚</button>
+      <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Time">
+      <select id="speed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+    </div>
+  </div>
+
+  <div class="tri">
+    <section class="panel">
+      <h3>Inside three particles</h3>
+      <canvas id="parts" height="236"></canvas>
+      <p class="note">Each disc is one particle cut in half: 6 shells from core to surface, the model's own radial grid. In a fast charge the surface fills faster than lithium can diffuse to the core.</p>
+    </section>
+    <section class="panel">
+      <h3>Salt in the electrolyte, across the stack</h3>
+      <svg id="ce" class="chart"></svg>
+      <p class="note" id="cenote"></p>
+    </section>
+    <section class="panel">
+      <h3>Plating margin at the separator</h3>
+      <svg id="mt" class="chart"></svg>
+      <p class="note">The anode's surface potential at the separator, the same "virtual sensor" the factory uses. Below 0 mV, metallic lithium can form.</p>
+    </section>
+  </div>
+
+  <section class="panel honest">
+    <h3>What is real here and what is drawn</h3>
+    <ul>
+      <li><b>Real (from the solve):</b> every colour. That covers particle fill by depth and radius, salt concentration, the plating margin, voltage and temperature. Change a slider and press Run, and a new DFN solve drives the scene.</li>
+      <li><b>Drawn:</b> where the particles sit. The DFN model is "pseudo-2D": at each of 20 depths it solves one average particle, so the height and depth positions here are illustration. The ions are a cartoon of the flux, and the external circuit is decoration.</li>
+      <li><b>Not modelled:</b> plating itself. The silver only marks where the model says plating is <i>possible</i> (margin &lt; 0). Real plating also depends on kinetics and the SEI.</li>
+    </ul>
+  </section>
+</div>
+
+<script src="/static/common.js"></script>
+<script type="importmap">{"imports":{"three":"/static/vendor/three.module.js","three/addons/":"/static/vendor/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { makeStage, labelLayer, rng, hex } from '/static/three-common.js';
+
+nav('/inside');
+const H = 70, D = 50, CU_T = 9, AL_T = 13;   // slab height / depth and foil thickness (um, drawn)
+
+// ---------- scene ----------
+const { renderer, scene, camera, controls, onFrame } = makeStage($('#view'), { pos: [-80, 110, 300], target: [0, 22, 0] });
+const labels = labelLayer($('#labels'), camera, $('#view'));
+let stack = null;   // THREE.Group rebuilt per solve
+let F = null;       // fields from the API
+let geom = null;    // derived layout
+
+const anodeStops = [[0, '#22252b'], [0.25, '#2b3f7a'], [0.5, '#8a1c2b'], [0.8, '#d99a2b'], [1, '#f2c84b']];
+const cathStops = [[0.25, '#1c2a33'], [0.6, '#2a7f86'], [0.95, '#5fe0d0']];
+const ceStops = [[0, '#2b4c7e'], [0.35, '#8fb1d9'], [0.5, '#b9b6c6'], [0.65, '#f0d9b5'], [1, '#c8102e']];
+const stopsC = s => s.map(([t, c]) => [t, new THREE.Color(c)]);
+const A_ST = stopsC(anodeStops), C_ST = stopsC(cathStops), E_ST = stopsC(ceStops);
+function rampC(stops, t, out) {
+  if (t <= stops[0][0]) return out.copy(stops[0][1]);
+  for (let k = 1; k < stops.length; k++) if (t <= stops[k][0]) {
+    const [t0, c0] = stops[k - 1], [t1, c1] = stops[k];
+    return out.copy(c0).lerp(c1, (t - t0) / (t1 - t0));
+  }
+  return out.copy(stops[stops.length - 1][1]);
+}
+
+// x weights for interpolating a node array at position u
+function wAt(nodes, u) {
+  if (u <= nodes[0]) return [0, 0, 0];
+  const n = nodes.length; if (u >= nodes[n - 1]) return [n - 1, n - 1, 0];
+  let i = 0; while (nodes[i + 1] < u) i++;
+  return [i, i + 1, (u - nodes[i]) / (nodes[i + 1] - nodes[i])];
+}
+const at = (arr, w) => arr[w[0]] + (arr[w[1]] - arr[w[0]]) * w[2];
+// interpolate a [frame][...] array between two frames
+function frameLerp(a, f) {
+  const i = Math.floor(f), j = Math.min(a.length - 1, i + 1), w = f - i, A = a[i], B = a[j];
+  return A.map((v, k) => Array.isArray(v) ? v.map((x, r) => x + (B[k][r] - x) * w) : v + (B[k] - v) * w);
+}
+const lerp1 = (a, f) => { const i = Math.floor(f), j = Math.min(a.length - 1, i + 1); return a[i] + (a[j] - a[i]) * (f - i) };
+
+function pack(x0, x1, R, n, seed) {
+  const r = rng(seed), pts = [];
+  for (let tries = 0; pts.length < n && tries < n * 300; tries++) {
+    const rad = R * (0.8 + 0.35 * r());
+    const p = [x0 + rad * 0.7 + r() * (x1 - x0 - 1.4 * rad), -H / 2 + rad + r() * (H - 2 * rad), -D / 2 + rad + r() * (D - 2 * rad), rad];
+    if (pts.every(q => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2 > ((q[3] + p[3]) * 0.86) ** 2)) pts.push(p);
+  }
+  return pts;
+}
+
+function build(d) {
+  if (stack) { scene.remove(stack); stack.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose(); m.dispose() }) }) }
+  stack = new THREE.Group(); scene.add(stack);
+  const L = d.L_n + d.L_s + d.L_p, X0 = -L / 2;
+  const xA0 = X0, xS0 = X0 + d.L_n, xC0 = xS0 + d.L_s, xC1 = X0 + L;
+  geom = { X0, L, xA0, xS0, xC0, xC1 };
+  $('#cenote').textContent = d.mode === 'charge'
+    ? 'Charging pulls Li⁺ out of the cathode faster than it can diffuse across, so salt piles up on the cathode side and runs low in the anode. Low salt near the anode is part of why plating starts there.'
+    : 'Discharging reverses the flow: Li⁺ leaves the anode, so salt builds on the anode side and runs low in the cathode.';
+
+  const box = (w, x, color, opts = {}) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, H + 6, D + 6), new THREE.MeshStandardMaterial({ color, metalness: 0.85, roughness: 0.32, ...opts })); m.position.x = x; stack.add(m); return m };
+  box(CU_T, xA0 - CU_T / 2, 0xc8743f);
+  box(AL_T, xC1 + AL_T / 2, 0xc9ced6);
+  // separator: frosted slab + fibres
+  const sep = new THREE.Mesh(new THREE.BoxGeometry(d.L_s, H, D), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, roughness: 0.9, depthWrite: false }));
+  sep.position.x = xS0 + d.L_s / 2; stack.add(sep);
+  const fr = rng(7), fib = [];
+  for (let k = 0; k < 220; k++) { const x = xS0 + fr() * d.L_s, y = -H / 2 + fr() * H, z = -D / 2 + fr() * D, a = fr() * Math.PI, l = 6 + fr() * 14; fib.push(x, y - Math.cos(a) * l / 2, z - Math.sin(a) * l / 2, x + (fr() - .5) * 2, y + Math.cos(a) * l / 2, z + Math.sin(a) * l / 2) }
+  const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fib, 3));
+  stack.add(new THREE.LineSegments(fg, new THREE.LineBasicMaterial({ color: 0xe8ecf2, transparent: true, opacity: 0.35 })));
+
+  // particles: count follows solid fraction (packing limits mean fewer than the true fraction)
+  const vol = (len) => len * H * D, sv = r => 4 / 3 * Math.PI * r ** 3;
+  const nA = Math.round((1 - d.porosity_n) * vol(d.L_n) / sv(d.R_n) * 0.6), nC = Math.round((1 - d.porosity_p) * vol(d.L_p) / sv(d.R_p) * 0.6);
+  const pa = pack(xA0, xS0, d.R_n, nA, 11), pc = pack(xC0, xC1, d.R_p, nC, 23);
+  const sphere = new THREE.SphereGeometry(1, 28, 18);
+  const mk = (pts, mat) => {
+    const m = new THREE.InstancedMesh(sphere, mat, pts.length), o = new THREE.Object3D();
+    pts.forEach((p, i) => { o.position.set(p[0], p[1], p[2]); o.scale.setScalar(p[3]); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, new THREE.Color(0x777777)) });
+    stack.add(m); return m;
+  };
+  const anode = mk(pa, new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.25 }));
+  const cath = mk(pc, new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.1 }));
+  const plate = new THREE.InstancedMesh(sphere, new THREE.MeshStandardMaterial({ color: 0xdfe5ec, metalness: 1, roughness: 0.18, emissive: 0x6c7a8c, emissiveIntensity: 0.35, transparent: true, opacity: 0.92 }), pa.length);
+  plate.instanceMatrix.setUsage(THREE.DynamicDrawUsage); stack.add(plate);
+  geom.pa = pa.map(p => ({ p, w: wAt(d.x_n, p[0] - xA0) }));
+  geom.pc = pc.map(p => ({ p, w: wAt(d.x_p, p[0] - X0) }));
+  Object.assign(geom, { anode, cath, plate });
+
+  // back wall and floor: electrolyte concentration as a 1-D texture along x
+  const tex = new THREE.DataTexture(new Uint8Array(256 * 4), 256, 1); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.colorSpace = THREE.SRGBColorSpace;
+  const wallMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(d.L_n + d.L_s + d.L_p, H), wallMat); wall.position.set(0, 0, -D / 2 - 0.5); stack.add(wall);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(d.L_n + d.L_s + d.L_p, D), wallMat); floor.rotation.x = -Math.PI / 2; floor.position.y = -H / 2 - 0.5; stack.add(floor);
+  geom.tex = tex; geom.xAll = d.x_n.concat(d.x_s, d.x_p);
+  const ceAll = d.ce.flat(); geom.ceLo = Math.min(...ceAll); geom.ceHi = Math.max(...ceAll); geom.ce0 = d.ce[0][0];
+
+  // external circuit: a wire over the top with a charger or load
+  const yT = H / 2 + 3, curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(xC1 + AL_T / 2, yT, 0), new THREE.Vector3(xC1 + 20, yT + 40, 0), new THREE.Vector3(xC1 - 10, yT + 70, 0), new THREE.Vector3(0, yT + 78, 0),
+    new THREE.Vector3(xA0 + 10, yT + 70, 0), new THREE.Vector3(xA0 - 20, yT + 40, 0), new THREE.Vector3(xA0 - CU_T / 2, yT, 0)]);
+  stack.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 120, 1.1, 8), new THREE.MeshStandardMaterial({ color: 0x5a6270, metalness: 0.6, roughness: 0.4 })));
+  const boxM = new THREE.Mesh(new THREE.BoxGeometry(34, 16, 14), new THREE.MeshStandardMaterial({ color: d.mode === 'charge' ? 0x2f6f4f : 0x7a4a14, metalness: 0.3, roughness: 0.5 }));
+  boxM.position.set(0, yT + 78, 0); stack.add(boxM);
+  const eG = new THREE.InstancedMesh(new THREE.SphereGeometry(1.5, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe066 }), 30);
+  eG.instanceMatrix.setUsage(THREE.DynamicDrawUsage); stack.add(eG);
+  Object.assign(geom, { curve, eG });
+
+  // ions
+  const N = 1400, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+  const ig = new THREE.BufferGeometry(); ig.setAttribute('position', new THREE.BufferAttribute(pos, 3)); ig.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const ions = new THREE.Points(ig, new THREE.PointsMaterial({ size: 2.4, map: dot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  stack.add(ions);
+  geom.ion = { N, pos, col, tx: new Float32Array(N), g: ig, r: rng(5) };
+  for (let i = 0; i < N; i++) spawnIon(i, 0, true);
+
+  labels.set([
+    ['Copper foil (−)', [xA0 - CU_T / 2, -H / 2 - 12, D / 2]],
+    ['Anode: graphite + SiOx', [(xA0 + xS0) / 2, H / 2 + 12, D / 2]],
+    ['Separator', [xS0 + d.L_s / 2, -H / 2 - 12, D / 2]],
+    ['Cathode: NMC811', [(xC0 + xC1) / 2, H / 2 + 12, D / 2]],
+    ['Aluminium foil (+)', [xC1 + AL_T / 2, -H / 2 - 12, D / 2]],
+    [d.mode === 'charge' ? 'Charger: pushes e⁻ into the anode' : 'Load: e⁻ flow from the anode', [0, yT + 78, 8]],
+  ]);
+}
+
+function dot() {
+  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32); const t = new THREE.CanvasTexture(c); return t;
+}
+
+// sample a position (um from the anode collector) weighted by |reaction current| at frame f
+function sampleX(nodes, jRow, r) {
+  let s = 0; const a = jRow.map(v => (s += Math.abs(v)));
+  const u = r() * s; let i = a.findIndex(v => v >= u); if (i < 0) i = nodes.length - 1;
+  const dx = nodes.length > 1 ? nodes[1] - nodes[0] : 1; return nodes[i] + (r() - 0.5) * dx;
+}
+function spawnIon(i, f, scatter) {
+  const ion = geom.ion, r = ion.r, fi = Math.round(f), charge = F.mode === 'charge';
+  const xs = charge ? sampleX(F.x_p, F.j_p[fi], r) : sampleX(F.x_n, F.j_n[fi], r);
+  const xt = charge ? sampleX(F.x_n, F.j_n[fi], r) : sampleX(F.x_p, F.j_p[fi], r);
+  ion.pos[i * 3] = geom.X0 + (scatter ? xs + (xt - xs) * r() : xs);
+  ion.pos[i * 3 + 1] = -H / 2 + 2 + r() * (H - 4); ion.pos[i * 3 + 2] = -D / 2 + 2 + r() * (D - 4);
+  ion.tx[i] = geom.X0 + xt;
+}
+
+// ---------- per-frame update ----------
+const tmpC = new THREE.Color(), O = new THREE.Object3D();
+let f = 0, playing = true, lastChartFrame = -1, eT = 0;
+function apply(f) {
+  const nA = frameLerp(F.sto_n_surf, f), nP = frameLerp(F.sto_p_surf, f), mg = frameLerp(F.margin_n_mv, f), ce = frameLerp(F.ce, f);
+  geom.pa.forEach((q, i) => {
+    geom.anode.setColorAt(i, rampC(A_ST, at(nA, q.w), tmpC));
+    const m = at(mg, q.w), k = m < 0 ? Math.min(1, -m / 15) : 0;
+    O.position.set(q.p[0], q.p[1], q.p[2]); O.scale.setScalar(k > 0 ? q.p[3] * (1.03 + 0.14 * k) : 0); O.updateMatrix(); geom.plate.setMatrixAt(i, O.matrix);
+  });
+  geom.pc.forEach((q, i) => geom.cath.setColorAt(i, rampC(C_ST, at(nP, q.w), tmpC)));
+  geom.anode.instanceColor.needsUpdate = geom.cath.instanceColor.needsUpdate = geom.plate.instanceMatrix.needsUpdate = true;
+  // wall texture
+  const dev = Math.max(geom.ceHi - geom.ce0, geom.ce0 - geom.ceLo, 1), data = geom.tex.image.data;
+  for (let p = 0; p < 256; p++) {
+    const u = p / 255 * geom.L, w = wAt(geom.xAll, u); rampC(E_ST, 0.5 + (at(ce, w) - geom.ce0) / dev / 2, tmpC);
+    data[p * 4] = tmpC.r * 255 * 0.75; data[p * 4 + 1] = tmpC.g * 255 * 0.75; data[p * 4 + 2] = tmpC.b * 255 * 0.75; data[p * 4 + 3] = 255;
+  }
+  geom.tex.needsUpdate = true;
+  geom.ceNow = ce;
+  // HUD
+  const t = lerp1(F.t_min, f), v = lerp1(F.voltage, f), T = lerp1(F.temp_c, f), msep = mg[mg.length - 1];
+  const minAll = Math.min(...mg);
+  $('#hud').innerHTML = `<div><small>time</small><b>${t.toFixed(1)} min</b></div><div><small>voltage</small><b>${v.toFixed(3)} V</b></div><div><small>temperature</small><b>${T.toFixed(1)} °C</b></div><div class="${minAll < 0 ? 'neg' : ''}"><small>margin at separator</small><b>${msep.toFixed(1)} mV</b></div>`;
+  $('#banner').hidden = !(minAll < 0);
+  const fi = Math.round(f);
+  if (fi !== lastChartFrame) { lastChartFrame = fi; charts(fi) }
+  if (!scrubbing) $('#scrub').value = Math.round(f / (F.t_min.length - 1) * 1000);
+}
+
+function stepIons(dt, f) {
+  const ion = geom.ion, r = ion.r, speed = 34 * Math.pow(F.c_rate, 0.7) * +$('#speed').value, ce = geom.ceNow, dev = Math.max(geom.ceHi - geom.ce0, geom.ce0 - geom.ceLo, 1);
+  for (let i = 0; i < ion.N; i++) {
+    let x = ion.pos[i * 3]; const dir = Math.sign(ion.tx[i] - x) || 1;
+    x += dir * speed * dt * (0.6 + r() * 0.8) + (r() - 0.5) * 1.2;
+    ion.pos[i * 3 + 1] = Math.max(-H / 2 + 1, Math.min(H / 2 - 1, ion.pos[i * 3 + 1] + (r() - 0.5) * 1.6));
+    ion.pos[i * 3 + 2] = Math.max(-D / 2 + 1, Math.min(D / 2 - 1, ion.pos[i * 3 + 2] + (r() - 0.5) * 1.6));
+    if ((ion.tx[i] - x) * dir <= 0) { spawnIon(i, f, false); continue }
+    ion.pos[i * 3] = x;
+    const c = at(ce, wAt(geom.xAll, x - geom.X0)), b = 0.45 + 0.55 * Math.max(0, Math.min(1, 0.5 + (c - geom.ce0) / dev / 2));
+    ion.col[i * 3] = 0.45 * b; ion.col[i * 3 + 1] = 0.85 * b; ion.col[i * 3 + 2] = 1.0 * b;
+  }
+  ion.g.attributes.position.needsUpdate = ion.g.attributes.color.needsUpdate = true;
+}
+
+function stepElectrons(dt) {
+  eT += dt * 0.12 * Math.pow(F.c_rate, 0.7) * +$('#speed').value;
+  const n = 30;
+  for (let i = 0; i < n; i++) {
+    let u = (i / n + eT) % 1; if (F.mode !== 'charge') u = 1 - u;   // charge: cathode side -> anode side
+    const p = geom.curve.getPointAt(u); O.position.copy(p); O.scale.setScalar(1); O.updateMatrix(); geom.eG.setMatrixAt(i, O.matrix);
+  }
+  geom.eG.instanceMatrix.needsUpdate = true;
+}
+
+const PLAY_SECONDS = 20;
+onFrame(dt => {
+  labels.update();
+  if (!F || !geom) return;
+  if (playing) {
+    f += dt * (F.t_min.length - 1) / PLAY_SECONDS * +$('#speed').value;
+    if (f >= F.t_min.length - 1) { f = F.t_min.length - 1; playing = false; setPlay() }
+  }
+  apply(f);
+  if (playing) { stepIons(dt, f); stepElectrons(dt) }
+});
+
+// ---------- 2-D panels ----------
+function charts(fi) {
+  // particles
+  const cv = $('#parts'), W = cv.clientWidth, Hc = 236, dpr = devicePixelRatio || 1; cv.width = W * dpr; cv.height = Hc * dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, Hc);
+  const nx = F.x_n.length - 1, items = [
+    ['Anode · copper side', F.sto_n_r[fi][0], A_ST, F.margin_n_mv[fi][0]],
+    ['Anode · separator', F.sto_n_r[fi][nx], A_ST, F.margin_n_mv[fi][nx]],
+    ['Cathode · separator', F.sto_p_r[fi][0], C_ST, null]];
+  const R = Math.min(58, W / 8);
+  items.forEach(([name, shells, st, m], k) => {
+    const cx = W * (k + 0.5) / 3, cy = 16 + R;
+    for (let s = shells.length - 1; s >= 0; s--) {
+      g.beginPath(); g.arc(cx, cy, R * (s + 1) / shells.length, 0, Math.PI * 2); g.fillStyle = '#' + rampC(st, shells[s], tmpC).getHexString(); g.fill();
+      g.lineWidth = 1; g.strokeStyle = 'rgba(0,0,0,.25)'; g.stroke();
+    }
+    if (m !== null && m < 0) { g.lineWidth = 3 + Math.min(5, -m / 3); g.strokeStyle = '#dfe5ec'; g.beginPath(); g.arc(cx, cy, R + 2, 0, Math.PI * 2); g.stroke() }
+    g.fillStyle = css('--ink'); g.font = '600 12.5px Inter,sans-serif'; g.textAlign = 'center';
+    g.fillText(name, cx, cy + R + 20);
+    g.fillStyle = css('--mute'); g.font = '12px Inter,sans-serif';
+    g.fillText(`surface ${(shells[shells.length - 1] * 100).toFixed(0)}% full`, cx, cy + R + 37);
+    g.fillText(`core ${(shells[0] * 100).toFixed(0)}% full`, cx, cy + R + 53);
+  });
+  // electrolyte profile
+  const xs = F.x_n.concat(F.x_s, F.x_p);
+  lineChart($('#ce'), [{ x: xs, y: F.ce[fi], color: '#8fb1d9', width: 2.5 }, { x: xs, y: F.ce[0], color: css('--mute'), width: 1, dash: '4 4' }],
+    { height: 200, ymin: geom.ceLo, ymax: geom.ceHi, xlabel: 'µm from copper foil', ylabel: 'mol/m³ (dashed = start)', bands: [{ x0: 0, x1: F.L_n, color: 'rgba(217,154,43,.18)' }, { x0: F.L_n + F.L_s, x1: F.L_n + F.L_s + F.L_p, color: 'rgba(42,127,134,.2)' }] });
+  // margin over time with cursor
+  const msep = F.margin_n_mv.map(r => r[r.length - 1]);
+  const svg = $('#mt'), ax = lineChart(svg, [{ x: F.t_min, y: msep, color: css('--cu'), width: 2.5 }],
+    { height: 200, ymin: Math.min(-20, ...msep), ymax: Math.min(120, Math.max(...msep)), xlabel: 'minutes', ylabel: 'mV', hlines: [{ y: 0, color: css('--bad'), label: '0 mV: plating possible', left: true, below: true }] });
+  const x = ax.X(F.t_min[fi]);
+  svg.insertAdjacentHTML('beforeend', `<line x1="${x}" x2="${x}" y1="14" y2="166" stroke="currentColor" stroke-opacity=".55"/><circle cx="${x}" cy="${ax.Y(Math.max(Math.min(-20, ...msep), Math.min(120, msep[fi])))}" r="4.5" fill="${css('--cu')}"/>`);
+}
+
+// ---------- controls ----------
+const presets = [
+  ['Factory check: 1C charge', { mode: 'charge', crate: 1, load: 1, poro: 0.25 }],
+  ['Fast charge 2C', { mode: 'charge', crate: 2, load: 1, poro: 0.25 }],
+  ['Lane-8 edge at 1C (dense, thick)', { mode: 'charge', crate: 1, load: 1.056, poro: 0.229 }],
+  ['Gentle C/3 charge', { mode: 'charge', crate: 0.33, load: 1, poro: 0.25 }],
+  ['1C discharge', { mode: 'discharge', crate: 1, load: 1, poro: 0.25 }],
+];
+$('#presets').innerHTML = presets.map((p, i) => `<button class="chip" data-i="${i}">${esc(p[0])}</button>`).join('');
+$('#presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; const v = presets[+b.dataset.i][1]; $('#mode').value = v.mode; $('#crate').value = v.crate; $('#load').value = v.load; $('#poro').value = v.poro; vals(); run() };
+function vals() { $('#cv').textContent = (+$('#crate').value).toFixed(1) + 'C'; $('#lv').textContent = (+$('#load').value).toFixed(3); $('#pv').textContent = (+$('#poro').value).toFixed(3) }
+['crate', 'load', 'poro'].forEach(id => $('#' + id).oninput = vals); vals();
+function setPlay() { $('#play').textContent = playing ? '❚❚' : '▶'; $('#play').setAttribute('aria-label', playing ? 'Pause' : 'Play') }
+$('#play').onclick = () => { if (!F) return; if (!playing && f >= F.t_min.length - 1) f = 0; playing = !playing; setPlay() };
+let scrubbing = false;
+$('#scrub').oninput = () => { if (!F) return; scrubbing = true; f = $('#scrub').value / 1000 * (F.t_min.length - 1); playing = false; setPlay() };
+$('#scrub').onchange = () => { scrubbing = false };
+$('#run').onclick = run;
+
+async function run() {
+  $('#busy').hidden = false; $('#run').disabled = true;
+  try {
+    F = await api('/api/physics/fields', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: $('#mode').value, c_rate: +$('#crate').value, loading_ratio: +$('#load').value, porosity: +$('#poro').value }) });
+    build(F); f = 0; lastChartFrame = -1; playing = true; setPlay();
+  } catch (e) { $('#busy').textContent = 'Solve failed: ' + e.message; return }
+  finally { $('#run').disabled = false }
+  $('#busy').hidden = true;
+}
+run();
+</script>
+</body>
+</html>
