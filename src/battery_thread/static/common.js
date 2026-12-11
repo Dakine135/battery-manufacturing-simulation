@@ -2,14 +2,18 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (v, d = 2) => (v === null || v === undefined || Number.isNaN(v)) ? '–' : Number(v).toFixed(d);
+var STATIC_SITE = false; // export_static.py sets this to true in the hosted copy, which has no Python server
 async function api(path, opts) {
+  if (STATIC_SITE) return (await import('/static/static-api.js')).api(path, opts);
   const r = await fetch(path, opts);
   if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m } catch (e) { } throw new Error(m) }
   return r.json();
 }
 function nav(active) {
-  const links = [['/', 'Overview'], ['/designer', 'Cell Designer'], ['/factory', 'Factory'], ['/trace', 'Trace'], ['/inside', 'Inside the cell'], ['/xray', 'Cell X-ray'], ['/line', 'Factory line'], ['http://127.0.0.1:7474', 'Neo4j Browser ↗']];
+  const links = [['/', 'Home'], ['/docs-site/overview/index.html', 'Overview'], ['/designer', 'Cell Designer'], ['/factory', 'Factory'], ['/trace', 'Trace'], ['/inside', 'Inside the cell'], ['/xray', 'Cell X-ray'], ['/line', 'Factory line'], ['http://127.0.0.1:7474', 'Neo4j Browser ↗']];
+  if (STATIC_SITE) links.pop(); // no Neo4j Browser in the hosted copy
   $('#top').innerHTML = '<b>Battery Thread</b>' + links.map(([h, t]) => `<a href="${h}" class="${h === active ? 'on' : ''}"${h.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${t}</a>`).join('');
+  if (STATIC_SITE) $('#top').insertAdjacentHTML('afterend', '<div style="padding:6px 20px;font-size:13px;background:color-mix(in srgb,var(--cu,#b5541f) 14%,transparent)">Hosted copy, with no server behind it: graph queries were run against Neo4j in advance and saved, and physics runs snap to the nearest of a grid solved in advance. The surrogate runs live in your browser. The full live app runs locally.</div>');
 }
 // Resolve a CSS colour variable to rgb(): canvas cannot parse light-dark() expressions.
 const _css = {};

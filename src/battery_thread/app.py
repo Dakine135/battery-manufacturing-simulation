@@ -1,7 +1,7 @@
 """Local playground + companion site.
 
 Run:  uv run uvicorn battery_thread.app:app --port 8000      then open http://localhost:8000
-Pages:   /            overview (docs/overview/index.html)
+Pages:   /            home: links to every page; the overview is docs/overview/index.html
          /designer    Cell Designer: surrogate vs physics, with uncertainty
          /factory     Factory: roll maps, cell results, weld-station control chart
          /trace       Trace: one cell through the graph, with the Cypher that did it
@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -45,7 +45,7 @@ app.mount("/docs-site", StaticFiles(directory=ROOT / "docs"), name="docs")
 
 @app.get("/")
 def home():
-    return RedirectResponse("/docs-site/overview/index.html")
+    return FileResponse(STATIC / "home.html")
 
 
 for _page in ("designer", "factory", "trace", "inside", "xray", "line"):

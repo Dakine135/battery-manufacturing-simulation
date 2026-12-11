@@ -6,3 +6,6 @@ data/
 neo4j/
 *.parquet
 .env
+build/
+.cloudflare/
+tools/

@@ -36,6 +36,17 @@ Run single steps with `uv run battery-thread factory|surrogate|calibrate|graph`.
 
 Neo4j login: user `neo4j`, password `battery-thread-dev` (local only; set `NEO4J_PASSWORD` to change it for both Docker and the app).
 
+## Sharing it
+
+Two ways, for two jobs:
+
+| | What it is | How |
+|---|---|---|
+| **Hosted copy** (always up) | A static build on Cloudflare (an assets-only Worker): no Python, no Neo4j. Graph queries and traces are run in advance and saved; the GP surrogate runs in the browser from the fitted model's own numbers (it matches scikit-learn exactly); physics runs snap to the nearest of 1,890 Cell Designer and 240 Inside-the-cell solves done in advance, and a note says so. | `scripts\deploy-static.ps1` (export to `build/site`, then `cf deploy`) |
+| **Live tunnel** (while your PC is on) | The real app, with live PyBaMM solves and Neo4j queries, through a temporary Cloudflare quick tunnel. The `https://….trycloudflare.com` address changes every run; anyone with it can use the app. | `scripts\live-tunnel.ps1` (starts Neo4j and the app if needed, prints the address) |
+
+The tunnel needs `cloudflared`: put `cloudflared.exe` from [its releases](https://github.com/cloudflare/cloudflared/releases) in `tools\` (git-ignored) or install it with winget. The Neo4j Browser link in the nav only works on the PC running Neo4j.
+
 ## What's where
 
 | Path | What it does |
@@ -46,5 +57,7 @@ Neo4j login: user `neo4j`, password `battery-thread-dev` (local only; set `NEO4J
 | `src/battery_thread/calibrate.py` | Residuals, GP discrepancy model, EWMA weld-station monitoring, plating-risk virtual sensor |
 | `src/battery_thread/graph.py` | Neo4j loader and the named Cypher queries |
 | `src/battery_thread/app.py` + `static/` | Local web app: overview, Cell Designer, Factory, Trace, and the three 3-D pages |
+| `src/battery_thread/export_static.py` + `static/static-api.js` | The hosted copy: exports every API answer to files, and answers the pages' API calls from them in the browser |
+| `scripts/` | `deploy-static.ps1` (hosted copy) and `live-tunnel.ps1` (live app through a tunnel) |
 | `docs/overview/index.html` | Technical overview with diagrams and glossary |
 | `data/` | Generated Parquet and JSON (git-ignored) |
