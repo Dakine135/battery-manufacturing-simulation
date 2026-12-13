@@ -42,3 +42,4 @@
 .side3d a{color:#e08a52}
 .side3d table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .side3d td{padding:2px 0}.side3d td:last-child{text-align:right}
+@media print{.stage{break-inside:avoid}} /* keep the canvas size: changing it would stretch the last frame */

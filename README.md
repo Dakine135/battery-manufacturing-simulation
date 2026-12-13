@@ -59,5 +59,6 @@ The tunnel needs `cloudflared`: put `cloudflared.exe` from [its releases](https:
 | `src/battery_thread/app.py` + `static/` | Local web app: overview, Cell Designer, Factory, Trace, and the three 3-D pages |
 | `src/battery_thread/export_static.py` + `static/static-api.js` | The hosted copy: exports every API answer to files, and answers the pages' API calls from them in the browser |
 | `scripts/` | `deploy-static.ps1` (hosted copy) and `live-tunnel.ps1` (live app through a tunnel) |
-| `docs/overview/index.html` | Technical overview with diagrams and glossary |
+| `docs/overview/index.html` | Technical overview with diagrams and glossary. Prints cleanly (Ctrl+P): answers expanded, glossary in two columns |
+| `docs/glossary.js` | The glossary terms, shared by every page: the overview's glossary list and the hover definitions on the overview and app pages |
 | `data/` | Generated Parquet and JSON (git-ignored) |

@@ -72,16 +72,38 @@ details[open] summary{margin-bottom:8px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-top:8px}
 .sw{display:inline-block;width:28px;height:10px;border-radius:2px;vertical-align:middle;margin-right:6px}
 footer{color:var(--mute);font-size:14px}
-.term{color:inherit;text-decoration:underline dotted color-mix(in srgb,var(--cu) 75%,transparent);text-decoration-thickness:1.5px;text-underline-offset:3px;cursor:help}
-.term:hover,.term:focus-visible{color:var(--cu)}
-#tip{position:fixed;z-index:20;max-width:min(360px,calc(100vw - 24px));background:var(--strip);color:#e3e5ea;font-size:14px;line-height:1.45;padding:10px 12px;border-radius:8px;box-shadow:0 6px 24px rgb(0 0 0/.28);pointer-events:none;opacity:0;transition:opacity .12s}
-#tip.on{opacity:1}
-#tip b{display:block;color:#e08a52;font:600 15px "Space Grotesk",Inter,sans-serif;margin-bottom:2px}
 #gloss dt,#gloss dd{scroll-margin-top:72px;border-radius:4px;padding:2px 6px}
 #gloss dt:target,#gloss dt:target+dd{background:color-mix(in srgb,var(--cu) 16%,transparent)}
 .gloss-note{color:var(--mute);font-size:15px}
 @media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:7px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{border:0;padding:3px 0;display:flex;gap:12px}.stack td::before{content:attr(data-l);flex:0 0 7.5em;color:var(--mute);font-size:13px}dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:8px}}
+@media print{
+  @page{margin:14mm 13mm}
+  :root{color-scheme:light}
+  body{font-size:11pt;line-height:1.45}
+  .nav,.copy,#status,.gloss-note,.screen-only{display:none}
+  .band{padding:0 0 18px}
+  section{border:0}
+  .top{background:none;color:#000;padding-bottom:10px;border-bottom:2px solid #000}
+  .top p{color:#333;font-size:12pt}.top .cu{color:#000;font-weight:600}
+  h1{font-size:24pt;max-width:none}
+  h2{font-size:16pt;break-after:avoid}
+  h3{break-after:avoid}
+  p,figcaption{max-width:none}
+  .diagram,.tag,.sw,svg{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .diagram{overflow:visible}
+  .hero .diagram svg,.diagram.min560 svg{min-width:0}
+  figure,.card,pre,details,tr,dt,dd{break-inside:avoid}
+  details{border:0;padding:0;margin:0 0 10px}
+  details summary{list-style:none;cursor:auto}
+  details summary::-webkit-details-marker{display:none}
+  #glossary{break-before:page}
+  #gloss{display:block;columns:2;column-gap:18px;font-size:9pt;line-height:1.35}
+  #gloss dt{break-after:avoid}
+  #gloss dd{margin:0 0 6px}
+  #gloss dt,#gloss dd{padding:0;background:none!important}
+  .trace{animation:none}
+}
 @media(prefers-reduced-motion:no-preference){.trace{stroke-dasharray:8 6;animation:flow 1.6s linear infinite}@keyframes flow{to{stroke-dashoffset:-28}}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -106,7 +128,7 @@ footer{color:var(--mute);font-size:14px}
       <div class="diagram">
         <svg id="roll" viewBox="0 0 1100 360" role="img" aria-label="A coated cathode roll drawn as a thickness heatmap with heavier edges. It is slit into lanes and cut into sheets that become numbered cells. Cells that failed the resistance test all trace back to the right-hand edge lane.">
           <defs>
-            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
             <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--bad)"/></marker>
           </defs>
           <text x="20" y="26" font-size="14" font-weight="600">1 · Anode roll A-003, seen from above (colour = coating weight)</text>
@@ -394,7 +416,7 @@ ORDER BY failed_cells DESC</code></pre>
 <section id="questions" class="band">
   <div class="wrap">
     <h2>Questions a battery engineer would ask about this</h2>
-    <p>Open each to see a short answer frame. Answers are filled in with real numbers once the simulation runs.</p>
+    <p class="screen-only">Open each for a short answer frame.</p>
     <details><summary>Why vary the anode and not the cathode?</summary><p>In the Chen2020 cell the anode limits usable capacity, so cathode variation barely shows up. The anode is also where plating happens. A real line would watch both; the cathode is the obvious next extension.</p></details>
     <details><summary>Why is a plating flag only a model output?</summary><p>You cannot measure the anode's potential inside a sealed production cell. Plating shows up later as capacity fade, or in a teardown. A physics model fed with each cell's own structure is a "virtual sensor": it flags cells worth a closer look before anything is visible.</p></details>
     <details><summary>Is edge-to-edge coating variation really where cell-to-cell spread comes from?</summary><p>It is one source. Others are formation, electrolyte fill volume, moisture, and assembly alignment. The honest answer is that this is a question to ask someone who has run a line, which is part of why the simulation exists.</p></details>
@@ -410,7 +432,6 @@ ORDER BY failed_cells DESC</code></pre>
     <h2>Glossary</h2>
     <p class="gloss-note">Terms with a dotted underline anywhere on this page link here: hover one (or focus it with Tab) to see its definition, or click it to jump to its entry.</p>
     <dl id="gloss"></dl>
-    <div id="tip" role="tooltip"></div>
   </div>
 </section>
 
@@ -432,6 +453,7 @@ ORDER BY failed_cells DESC</code></pre>
 
 <footer class="band"><div class="wrap">Educational simulation. Synthetic data throughout; no real factory data. Process facts are simplified and labelled above.</div></footer>
 
+<script src="../glossary.js"></script>
 <script>
 {
 const NS='http://www.w3.org/2000/svg';
@@ -458,101 +480,9 @@ N.forEach(([n,x,y,p],i)=>{const cell=n==='Cell';g+=`<rect x="${x}" y="${y}" widt
 E.forEach(([a,b,l,prop])=>{const y1=N[a][2]+58,y2=N[b][2];g+=`<line x1="120" y1="${y1}" x2="120" y2="${y2-2}" stroke="currentColor" stroke-width="${prop?4:1.6}" ${prop?'stroke-opacity=".7"':''} marker-end="url(#ah)"/><text x="132" y="${(y1+y2)/2+4}" font-size="12">${l}</text>`});
 [[5,'WELDED_AT',0],[6,'INSPECTED_BY',0],[7,'TESTED_BY',0],[8,'PREDICTED_BY',1]].forEach(([b,l,prop])=>{const y=N[b][2]+29;g+=`<path d="M220 439 C 270 439, 280 ${y}, 328 ${y}" fill="none" stroke="currentColor" stroke-width="${prop?4:1.6}" stroke-opacity=".7" marker-end="url(#ah)"/><text x="322" y="${y-7}" font-size="12" text-anchor="end">${l}</text>`});
 document.getElementById('gnodes').innerHTML=g;
-// Glossary. Listed in matching order: a term whose words start another term's (anode / anode overhang,
-// plating / plating margin) comes after it. `re` is a regex source with no capturing groups; the glossary shows them sorted.
-const G=[
- {n:'Active learning',re:'active learning',d:'Choosing the next expensive physics run where the surrogate is least sure, so each run teaches it the most.'},
- {n:'Active material',re:'active materials?',d:'The part of an electrode that stores lithium: graphite (anode) or a metal oxide such as NMC811 (cathode).'},
- {n:'Anode overhang',re:'(?:anode )?overhang',d:'How far the anode extends past the cathode at the edges, typically ~0.5 mm. Too little invites plating at the edge. Measured here by CT.'},
- {n:'Anode potential',re:'anode(?: surface)?(?:’s|\'s)?(?: local)? potential',d:'The voltage at the anode surface, measured against lithium metal. If it drops below 0 V while charging, lithium comes out as metal instead of going into the graphite.'},
- {n:'Plating margin',re:'plating margin',d:'The lowest anode potential the physics model predicts during the fast-charge check. Above 0 mV is safe; below 0 mV lithium can plate.'},
- {n:'Lithium plating',re:'(?:lithium )?plating',d:'Lithium depositing as metal on the anode surface instead of entering it. It loses capacity and can grow into internal shorts. Fast charging, cold and dense electrodes all make it more likely.'},
- {n:'Solid electrolyte interphase (SEI)',re:'SEI|solid electrolyte interphase',d:'A thin film that grows on the anode during formation. It protects the anode from the electrolyte, but uses up some lithium for good.'},
- {n:'Anode / cathode',re:'anodes?|cathodes?',d:'The negative / positive electrode. Charging moves lithium into the anode (graphite here); discharging moves it back to the cathode (NMC811 here).'},
- {n:'Electrode',re:'electrodes?',d:'A metal foil (copper for the anode, aluminium for the cathode) coated on both sides with a thin porous layer of active material, binder and conductive carbon.'},
- {n:'Electrolyte',re:'electrolytes?',d:'The liquid, a lithium salt dissolved in organic solvents, that fills the pores and separator and carries lithium ions between the electrodes.'},
- {n:'Separator',re:'separators?',d:'A thin porous plastic film between anode and cathode. It keeps them from touching while letting ions through.'},
- {n:'Slurry',re:'slurr(?:y|ies)',d:'The wet paste of active material, binder, conductive carbon and solvent that is mixed in batches and coated onto foil.'},
- {n:'Slot-die coating',re:'slot-die(?: coat(?:ing|ers?))?',d:'Pumping slurry through a precise slot onto moving foil. Edges tend to come out slightly heavy.'},
- {n:'Calendering',re:'calender(?:ing|ed|s)?',d:'Pressing the dried coating between two heavy steel rollers to a set thickness, which compacts it to a target porosity. The word comes from paper and textile mills. With a fixed gap between the rollers, every part of the web comes out at nearly the same thickness, so places that were coated heavier come out denser (lower porosity). A pressure-controlled calender would keep density even and let thickness vary instead.'},
- {n:'Cross-web / machine direction',re:'cross-web|machine direction',d:'Across the roll width / along its length.'},
- {n:'Web',re:'webs?',d:'The continuous sheet of coated foil as it runs through coating, drying and calendering, before it is slit into lanes.'},
- {n:'Drive side / operator side',re:'drive[- ]side|operator[- ]side',d:'The two edges of the web, named for the side of the machine with the motors and the side the operator works from. In this simulation the drive-side edge is the heavier one.'},
- {n:'Edge trim',re:'edge trim(?:med)?',d:'A strip cut off each web edge and scrapped at slitting (15 mm a side here), because the coating is least even there.'},
- {n:'Slitting',re:'slit(?:ting|ter|s)?',d:'Cutting the wide coated web lengthwise into narrow lanes.'},
- {n:'Lane',re:'lanes?',d:'One of the eight narrow strips the web is slit into, each as wide as one cell’s electrode is tall (65 mm). Lane 8 sits on the heavy drive-side edge.'},
- {n:'Strip',re:'strips?',d:'A length of one lane cut to make one cell’s electrode (1.58 m here).'},
- {n:'Jellyroll',re:'jelly ?rolls?',d:'Anode, separator and cathode strips wound together into a tight spiral. In a cylindrical cell it goes into a round can.'},
- {n:'Winding',re:'winding|wound',d:'Rolling the anode, separator and cathode strips into a jellyroll.'},
- {n:'21700',re:'21700',d:'A cylindrical cell 21 mm across and 70 mm tall. The physics parameters here come from a published study of one (Chen et al. 2020, an LG M50 cell).'},
- {n:'Tab weld',re:'tab[- ]weld(?:s|ing)?|weld stations?',d:'The weld joining a metal tab on the electrode to the cell’s terminal. A poor weld adds resistance. Here weld station W-3 slowly drifts.'},
- {n:'Encoder',re:'encoders?',d:'A sensor on a roller that counts turns, giving position along the web so time-stamped readings can be mapped to meters.'},
- {n:'Excursion',re:'excursions?',d:'A short stretch where a process leaves its normal range. Here a coating-weight dip mid-roll on roll A-003 makes cells with too little anode.'},
- {n:'Mass loading',re:'(?:mass )?loading|coating weight',d:'Grams (or mAh) of active material per square centimeter of electrode. Also called coating weight.'},
- {n:'Porosity',re:'porosity',d:'Fraction of the coating volume that is pore space filled with electrolyte. Written ε.'},
- {n:'Tortuosity',re:'tortuosity',d:'How winding the ion paths through the pores are, relative to a straight line.'},
- {n:'N/P ratio',re:'N/P(?: ratio)?',d:'Negative-to-positive capacity ratio, usually ~1.05–1.2, so the anode can always take the cathode’s lithium.'},
- {n:'NMC811',re:'NMC ?811|NMC',d:'A cathode material: lithium nickel manganese cobalt oxide, in an 8 : 1 : 1 ratio of those metals. High energy; used in the cell this model is based on.'},
- {n:'C-rate',re:'C-rate',d:'Current relative to capacity. 1C empties the cell in an hour; 3C in 20 minutes.'},
- {n:'Formation',re:'formation',d:'The first slow charges after assembly, which grow the protective SEI film on the anode.'},
- {n:'CT (X-ray computed tomography)',re:'CT',d:'X-ray scans that image the inside of a finished cell without opening it. Used here to measure anode overhang.'},
- {n:'End-of-line test (EOL)',re:'end-of-line(?: tests?)?|EOL',d:'The last electrical test each finished cell gets (here capacity and DCIR) before it ships or is scrapped.'},
- {n:'DCIR',re:'DCIR',d:'DC internal resistance: the voltage drop during a short current pulse, divided by the current.'},
- {n:'DFN / P2D',re:'DFN|P2D|Doyle–Fuller–Newman',d:'Doyle–Fuller–Newman model, the standard “pseudo-two-dimensional” lithium-ion physics model.'},
- {n:'SPMe',re:'SPMe',d:'Single particle model with electrolyte: a faster, simpler physics model than DFN that cannot resolve position through the electrode as well.'},
- {n:'PyBaMM',re:'PyBaMM',d:'Python Battery Mathematical Modelling: an open-source library that solves lithium-ion physics models such as DFN and SPMe.'},
- {n:'Guard band',re:'guard band',d:'The line the plating check uses: −10 mV rather than 0 mV, because in this model even a nominal cell dips to about −6 mV right at the end of the fast charge. Cells predicted below it are flagged.'},
- {n:'Virtual sensor',re:'virtual sensors?',d:'A model’s prediction used in place of a measurement nobody can take on the line, such as plating risk.'},
- {n:'Surrogate',re:'surrogates?',d:'A fast model trained to imitate a slow one.'},
- {n:'Gaussian process',re:'Gaussian process(?:es)?|GPs?',d:'A regression model that predicts a mean and an uncertainty, strong with small datasets.'},
- {n:'Residual / model discrepancy',re:'(?:model )?discrepancy|residuals?',d:'The difference between what was measured and what the model predicted.'},
- {n:'Grey-box / hybrid model',re:'grey-box|hybrid model',d:'A physics model with a data-driven correction on top.'},
- {n:'Golden window',re:'golden window',d:'The first 30 % of production, assumed healthy. The calibration is fitted on it and the control limits are set from it.'},
- {n:'EWMA chart',re:'EWMA(?: control)?(?: charts?)?',d:'Exponentially weighted moving average control chart: a running average that forgets slowly, so a small steady drift crosses its limit sooner than single points would.'},
- {n:'Control limit',re:'control limits?',d:'The line on a control chart that marks more than ordinary variation. Here 3 standard deviations, set from the golden window.'},
- {n:'Confounder',re:'confounders?',d:'A hidden factor that affects two things at once, so they look related when neither causes the other.'},
- {n:'Digital thread',re:'digital thread',d:'The linked record of a product from raw material to test, so any result can be traced to its causes.'},
- {n:'Graph database',re:'graph database|Neo4j',d:'A database that stores things as nodes and the links between them as relationships, so multi-hop questions (“which roll did this cell come from?”) are one query. Neo4j here.'},
- {n:'Cypher',re:'Cypher',d:'Neo4j’s query language: you write the pattern of nodes and arrows you are looking for.'},
- {n:'Ontology',re:'ontolog(?:y|ies)',d:'A shared, formal vocabulary of what things are and how they relate.'},
- {n:'BattINFO',re:'BattINFO',d:'An open ontology for describing batteries, their materials and their tests the same way across organizations.'},
- {n:'Parquet',re:'parquet',d:'A column-based file format for large tables. The roll maps and cell data are stored in it.'},
-];
-G.forEach(t=>t.id='g-'+t.n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''));
-const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-document.getElementById('gloss').innerHTML=[...G].sort((a,b)=>a.n.localeCompare(b.n,'en',{numeric:true})).map(t=>`<dt id="${t.id}">${esc(t.n)}</dt><dd>${esc(t.d)}</dd>`).join('');
-// Link the first use of each term in every section (not headings, code, diagrams, buttons or the glossary itself).
-const RX=new RegExp(G.map(t=>`(?<![\\w-])(${t.re})(?![\\w-])`).join('|'),'gi');
-const SKIP='a,code,pre,h1,h2,h3,svg,script,style,button,summary,dt,.tag,.copy';
-document.querySelectorAll('main section:not(#glossary):not(#status)').forEach(sec=>{
-  const used=new Set(),nodes=[];
-  const w=document.createTreeWalker(sec,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest(SKIP)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
-  while(w.nextNode())nodes.push(w.currentNode);
-  for(const node of nodes){
-    const s=node.nodeValue;let m,last=0;const frag=document.createDocumentFragment();RX.lastIndex=0;
-    while((m=RX.exec(s))){
-      const t=G[m.slice(1).findIndex(x=>x!==undefined)];
-      if(used.has(t))continue;used.add(t);
-      frag.append(s.slice(last,m.index));
-      const a=document.createElement('a');a.className='term';a.href='#'+t.id;a.textContent=m[0];a.dataset.g=G.indexOf(t);
-      frag.append(a);last=m.index+m[0].length;
-    }
-    if(last){frag.append(s.slice(last));node.replaceWith(frag)}
-  }
-});
-// Hover / focus tooltip
-const tip=document.getElementById('tip');let tipFor=null;
-const show=a=>{const t=G[a.dataset.g];tip.innerHTML=`<b>${esc(t.n)}</b>${esc(t.d)}`;tip.classList.add('on');tipFor=a;a.setAttribute('aria-describedby','tip');
-  const r=a.getBoundingClientRect(),tw=tip.offsetWidth,th=tip.offsetHeight;
-  const x=Math.max(12,Math.min(r.left,innerWidth-tw-12));const y=r.bottom+8+th>innerHeight?r.top-8-th:r.bottom+8;
-  tip.style.left=x+'px';tip.style.top=y+'px'};
-const hide=()=>{tip.classList.remove('on');tipFor?.removeAttribute('aria-describedby');tipFor=null};
-document.addEventListener('mouseover',e=>{const a=e.target.closest?.('.term');if(a)show(a);else if(tipFor)hide()});
-document.addEventListener('focusin',e=>{const a=e.target.closest?.('.term');if(a)show(a);else hide()});
-document.addEventListener('focusout',hide);
-document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()});
-addEventListener('scroll',hide,{passive:true});
-document.addEventListener('click',e=>{if(e.target.closest?.('.term'))hide()});
+// Print every expert question with its answer, then close the ones that were closed.
+addEventListener('beforeprint',()=>document.querySelectorAll('details:not([open])').forEach(d=>{d.open=true;d.dataset.printOpened=''}));
+addEventListener('afterprint',()=>document.querySelectorAll('details[data-print-opened]').forEach(d=>{d.open=false;delete d.dataset.printOpened}));
 document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);b.textContent='Copied'}catch(e){b.textContent='Select and copy'}setTimeout(()=>b.textContent='Copy',1800)}));
 }
 </script>

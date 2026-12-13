@@ -57,3 +57,18 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .err{color:var(--bad);font-weight:600}
 svg text{font-family:Inter,sans-serif;fill:currentColor}
 @media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media print{
+  @page{margin:12mm}
+  :root{color-scheme:light}
+  body{font-size:10.5pt}
+  .top,.static-banner,#static-note,button,.chips,input[type=range]{display:none!important}
+  .page{padding:0;max-width:none}
+  .grid2{grid-template-columns:minmax(0,30%) minmax(0,1fr);gap:14px}
+  .panel,.kpi,.fig,tr,pre{break-inside:avoid}
+  h2,h3{break-after:avoid}
+  .fig,.tag,.sw,.kpi,.stage,canvas,svg{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .scroll,.fig{overflow:visible!important}
+  .fig svg{min-width:0!important;max-width:100%}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}
+  a{color:inherit;text-decoration:none}
+}
