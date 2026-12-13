@@ -10,7 +10,7 @@ async function api(path, opts) {
   return r.json();
 }
 function nav(active) {
-  const links = [['/', 'Home'], ['/docs-site/overview/index.html', 'Overview'], ['/designer', 'Cell Designer'], ['/factory', 'Factory'], ['/trace', 'Trace'], ['/inside', 'Inside the cell'], ['/xray', 'Cell X-ray'], ['/line', 'Factory line'], ['http://127.0.0.1:7474', 'Neo4j Browser ↗']];
+  const links = [['/', 'Home'], ['/docs-site/overview/index.html', 'Overview'], ['/docs-site/overview/index.html#glossary', 'Glossary'],['/designer', 'Cell Designer'], ['/factory', 'Factory'], ['/trace', 'Trace'], ['/inside', 'Inside the cell'], ['/xray', 'Cell X-ray'], ['/line', 'Factory line'], ['http://127.0.0.1:7474', 'Neo4j Browser ↗']];
   if (STATIC_SITE) links.pop(); // no Neo4j Browser in the hosted copy
   $('#top').innerHTML = '<b>Battery Thread</b>' + links.map(([h, t]) => `<a href="${h}" class="${h === active ? 'on' : ''}"${h.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${t}</a>`).join('');
   if (STATIC_SITE) $('#top').insertAdjacentHTML('afterend', '<div style="padding:6px 20px;font-size:13px;background:color-mix(in srgb,var(--cu,#b5541f) 14%,transparent)">Hosted copy, with no server behind it: graph queries were run against Neo4j in advance and saved, and physics runs snap to the nearest of a grid solved in advance. The surrogate runs live in your browser. The full live app runs locally.</div>');
